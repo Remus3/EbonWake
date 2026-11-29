@@ -90,19 +90,24 @@ import usage_ledger  # noqa: E402
 # is re-exported here, the same object: tests and tools/ew_tests.py read
 # ew_loop.X. Names this file does not use itself are marked F401 (re-export).
 from loop_base import (  # noqa: E402
-    ATTENTION_STATES, BACKOFF_BASE_S, BACKOFF_CAP_S, BACKOFF_REL, CODE, DEEP_EXTRA,
-    DIRTY_WT_RX, DONE_STATES, GATE_TIMEOUT_S, HALT_REL, HEADROOM, HOLD_STATES, INFRA_RX,
+    ATTENTION_STATES, CODE, DEEP_EXTRA,
+    DIRTY_WT_RX, DONE_STATES, GATE_TIMEOUT_S, HALT_REL, HOLD_STATES, INFRA_RX,
     IN_FLIGHT, Items, LOCK_REL, MARKER_RX, MAX_ATTEMPTS, MAX_ROUNDS, MERGE_LOCK_REL,
     NEED_RX, PROGRESS_TASK, PUSH_LAST_REL, PUSH_WORKER_REL, REVIEW_LOG_KEEP,
     REVIEW_START_S, TICK_TARGET_S, VERDICT_RX, VERIFY_EXTRA, _BREAKAWAY, _DETACHED,
-    _NO_WINDOW, _norm_path, ascii_text, atomic_write, epoch_of, is_limit, iso,
-    load_config, read_json, route_kind, route_kw,
+    _NO_WINDOW, _norm_path, ascii_text, atomic_write, epoch_of, is_limit, is_throttle,
+    iso, load_config, dead_items, dead_items_text, mark_read, timeout_only,
+    backoff_clear, backoff_hit, spawn_block, stall_of, fire_count,
+    handoff_session, read_json, route_kind, route_kw,
+    BACKOFF_BASE_S, BACKOFF_CAP_S, BACKOFF_REL, HEADROOM, backoff_until,  # noqa: F401
+    FAILED_TEST_RX, STALL_FLOOR_S, _fire_of,  # noqa: F401
     CONTROL_REL, DEFAULT_MAX_NOTES, DEFAULT_MAX_PLANS, DELIVERY_REL, DEPENDS_RX,  # noqa: F401
     DEP_ID_RX, GATE_CACHE_MAX, GATE_CACHE_REL, HOP_RX, INBOX_REL, ITEMS_REL, KEEP_REF,  # noqa: F401
     LANE_TIMEOUT_S, LEGACY_LEDGER_REL, LIMIT_RX, NOTE_HEAD, NOTE_MAX, NOTE_STAMP,  # noqa: F401
     ORDERS_REL, OUTBOX_REL, RED_TTL_S, RESOLVABLE, ROADMAP_REL, ROUTES, ROUTE_EFFORTS,  # noqa: F401
-    ROW_RX, SKIP_TAGS, STOP, TICK_S, WATCH_REL, _DATA_ID, _ROUTE_MODEL, eta_label,  # noqa: F401
-    load_routes, next_number, read_jsonl, size_route, with_hop,  # noqa: F401
+    ROW_RX, SKIP_TAGS, STOP, THROTTLE_RX, TICK_S, WATCH_REL, _DATA_ID,  # noqa: F401
+    _ROUTE_MODEL, eta_label, load_routes, next_number, read_jsonl, size_route,  # noqa: F401
+    with_hop,  # noqa: F401
 )
 from loop_prompts import (  # noqa: E402
     deep_dive_prompt, fix_prompt, handoff_prompt, plan_prompt, verify_prompt,
@@ -291,9 +296,11 @@ def _gate_argv(cmd, xdist=None):
     return argv
 
 
-def _gates(cwd, run=_run_gate):
+def _gates(cwd, run=_run_gate, after=None):
     """(ok, detail): exactly the ci workflow's gate commands, in cwd's own
-    .github/workflows/ci.yml, in order; fail closed without one."""
+    .github/workflows/ci.yml, in order; fail closed without one. after= a
+    gate command: run only the commands that follow it (order N3cf894 item 2,
+    the rest of the gates once a timeout-only rerun went green)."""
     try:
         cmds = ci_gate_commands((Path(cwd) / CI_WORKFLOW_REL).read_text(encoding="utf-8"))
     except OSError:
@@ -306,6 +313,10 @@ def _gates(cwd, run=_run_gate):
         op = _shell_operator(cmd)
         if op is not None:
             return False, f"{cmd}: shell operator {op!r} unsupported by loop gates: fail closed"
+    if after is not None:
+        if after not in cmds:
+            return False, f"{after}: not a gate command in {CI_WORKFLOW_REL.as_posix()}: fail closed"
+        cmds = cmds[cmds.index(after) + 1:]
     for cmd in cmds:
         try:
             rc, tail = run(_gate_argv(cmd), cwd)
@@ -314,6 +325,18 @@ def _gates(cwd, run=_run_gate):
         if rc != 0:
             return False, f"{cmd} rc={rc}\n{tail}"
     return True, f"ci gates green ({len(cmds)})"
+
+
+def _rerun_gate(cwd, failed_cmd, ids, run=_run_gate):
+    """Rerun just the failing test ids once, alone; green, then the gate
+    commands after the failed one. (ok, detail)."""
+    try:
+        rc, tail = run([_python(), "-m", "pytest", "-q", *ids], cwd)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        return False, f"{failed_cmd} rerun: {type(exc).__name__}"
+    if rc != 0:
+        return False, f"{failed_cmd} rc={rc}\n{tail}"
+    return _gates(cwd, run=run, after=failed_cmd)
 
 
 def _leak_pre_push(cwd, ref_line):
@@ -405,6 +428,7 @@ class Deps:
         self.launch_push = lambda: _launch(self.root, None, cmd="push")
         self.git = _git
         self.gates = _gates
+        self.rerun = _rerun_gate  # Order N3cf894 item 2: timeout-only red, once
         self.tree_key = tree_key  # plan 096: gate cache key
         self.leak_pre_push = _leak_pre_push
         self.estimate = eta.estimate
@@ -420,66 +444,6 @@ class Deps:
 
 def _load_watch():
     return ew_lane._load("fleet_watch", "ops/fleet_kit/fleet_watch.py")
-
-
-# ---------------------------------------------------------------- backoff
-
-def backoff_until(root):
-    doc = read_json(Path(root) / BACKOFF_REL, {}) or {}
-    return float(doc.get("until", 0) or 0)
-
-
-def backoff_hit(root, now, reason):
-    doc = read_json(Path(root) / BACKOFF_REL, {}) or {}
-    prev = int(doc.get("delay_s", 0) or 0)
-    delay = min(prev * 2, BACKOFF_CAP_S) if prev else BACKOFF_BASE_S
-    doc = {"delay_s": delay, "until": now + delay, "reason": ascii_text(reason, 200),
-           "since": iso(now)}
-    atomic_write(Path(root) / BACKOFF_REL, json.dumps(doc))
-    return doc
-
-
-def backoff_clear(root):
-    p = Path(root) / BACKOFF_REL
-    if p.exists() and (read_json(p, {}) or {}).get("delay_s"):
-        atomic_write(p, json.dumps({"delay_s": 0, "until": 0}))
-
-
-def spawn_block(root, budget, now):
-    """Why spawning must stop now (item f), or None. Shared by the tick and the
-    detached lane worker, which re-checks after dispatch."""
-    if (Path(root) / HALT_REL).exists():
-        return "halted"
-    if backoff_until(root) > now:
-        return "backoff"
-    if not budget.readable():
-        return "budget unreadable"
-    if budget.used() >= budget.cap - HEADROOM:
-        return "runs cap"
-    return None
-
-
-# ---------------------------------------------------------------- plan 137 stalls
-
-STALL_FLOOR_S = 600  # a progress file is never stalled under 10 min of silence
-
-
-def stall_of(doc, now, floor_s=STALL_FLOOR_S):
-    """Seconds a running lane's progress doc has been silent when that exceeds
-    max(2 x its eta_s, floor_s) (FLEET item 12), else None. A finished,
-    failed or blocked doc never stalls; a missing doc or `updated` is unknown,
-    and unknown is not stalled."""
-    if not isinstance(doc, dict) or doc.get("status") != "running":
-        return None
-    updated = epoch_of(doc.get("updated"))
-    if updated is None:
-        return None
-    try:
-        eta_s = float(doc.get("eta_s") or 0)
-    except (TypeError, ValueError):
-        eta_s = 0.0
-    silent = now - updated
-    return int(silent) if silent > max(2 * eta_s, floor_s) else None
 
 
 # ---------------------------------------------------------------- the tick
@@ -518,6 +482,18 @@ class Tick(InboxMixin, MergeMixin):
             self.step(f"gates cached {'green' if e['ok'] else 'red'} {key[:12]}")
             return e["ok"], e.get("detail") or ""
         ok, detail = self.d.gates(cwd)
+        cmd, ids = (None, []) if ok or self.dry else timeout_only(detail)
+        if ids:
+            # Order N3cf894 item 2: a timeout-only red is never cached; the
+            # failing ids rerun once, alone. Still timeout-only: infra-failed.
+            self.step(f"gate rerun (timeout-only): {len(ids)} test(s)")
+            ok, again = self.d.rerun(cwd, cmd, ids)
+            if ok:
+                detail = f"ci gates green after a timeout-only rerun of {len(ids)} test(s)"
+            elif timeout_only(again)[1] or INFRA_RX.search(again or ""):
+                detail = f"infra-failed: timeout-only red again on rerun\n{again}"
+            else:
+                detail = again
         if key and not self.dry and (ok or not INFRA_RX.search(detail or "")) \
                 and self.d.tree_key(cwd) == key:
             cache.put(key, ok, detail, Path(cwd).name, self.d.clock())
@@ -722,6 +698,12 @@ class Tick(InboxMixin, MergeMixin):
             ok, detail = self.gate(wt)
             findings = [] if ok else ["gates failed: " + detail]
             self.log_round(rec, rnd, "gates", findings)
+            if not ok and detail.startswith("infra-failed:"):
+                # Order N3cf894 item 2: a fix round cannot cure the box; the
+                # item stops here labelled infra-failed, WIP kept unmerged
+                rec["verdict"] = "infra-failed"
+                rec["error"] = ascii_text(detail, 300)
+                break
             extra = self.extra_checks(rec, wt)
             self.log_round(rec, rnd, "extra_checks", extra)
             findings += extra
@@ -1438,30 +1420,14 @@ class Tick(InboxMixin, MergeMixin):
         task, reason = (f"{len(in_flight)} lanes" if in_flight else "Idle"), None
         if not in_flight and getattr(self, "dive_backed_off", False):  # W48 EW-3
             task, reason = dive_backoff_status(getattr(self, "dive_backoff_until", None))
+        n_dead, dead_days = dead_items(recs, self.d.clock())
+        if not in_flight and n_dead:
+            # Order N3cf894 item 3: a dead item is never hidden behind Idle.
+            # The kit clips task at 24 chars: the full text rides in reason.
+            text = dead_items_text(n_dead, dead_days)
+            task = text if len(text) <= 24 else f"dead items: {n_dead}, {dead_days}d"
+            reason = f"{text}; read: python tools/ew_loop.py read <id>|--all"
         return self.write(state, task, lines, started, reason=reason)
-
-
-def _fire_of(doc):
-    """A loop.json doc's fire count; 0 for a malformed doc or value (plan 149
-    TOOLS-08: a bad loop.json never stops the tick write or the checklist)."""
-    v = doc.get("fire") if isinstance(doc, dict) else None
-    if isinstance(v, bool) or not isinstance(v, (int, float, str)):
-        return 0
-    try:
-        return max(int(v), 0)
-    except (ValueError, OverflowError):
-        return 0
-
-
-def fire_count(prev):
-    """This tick's fire number: the previous loop.json's plus one."""
-    return _fire_of(prev) + 1
-
-
-def handoff_session(text):
-    """The `SESSION: <n>` counter of a hand-off file (CLAUDE.md loop rule 5), or None."""
-    m = re.search(r"^SESSION:\s*(\d+)\s*$", text or "", re.M)
-    return int(m.group(1)) if m else None
 
 
 def render_checklist(doc, session=None):
@@ -1551,6 +1517,8 @@ def lane_worker(iid, deps=None, run_lane=None):
         text = f"{type(exc).__name__}: {exc}"
         if is_limit(text):
             backoff_hit(d.root, d.clock(), text)
+        if is_throttle(text):  # Order N3cf894 item 1: no attempt counted
+            return pause(ascii_text(f"throttled: {text}", 200))
         if halt.exists():
             return pause("halted")
         if "admission" in text.lower():  # kit v25: low RAM / high CPU, retry next tick
@@ -1564,6 +1532,10 @@ def lane_worker(iid, deps=None, run_lane=None):
     text = f"{line.get('error') or ''} {line.get('result') or ''}"
     if line.get("rc") != 0 and is_limit(text):
         backoff_hit(d.root, d.clock(), text)
+    if line.get("rc") != 0 and is_throttle(text):
+        # Order N3cf894 item 1: a request throttle is not a failed run; the
+        # item goes back to pending and dispatches after backoff.json's until
+        return pause(ascii_text(f"throttled: {text.strip()}", 200))
     rec.update(state="ran", worktree=line.get("worktree"), rc=line.get("rc"),
                error=line.get("error"), finished=iso(d.clock()))
     items.put(rec)
@@ -1649,7 +1621,17 @@ def main(argv=None):
     sd = sub.add_parser("session-done", help="plan 091: mark a routed order done")
     sd.add_argument("item")
     sd.add_argument("--commit")
+    rd = sub.add_parser("read", help="order N3cf894: a session has read a dead (gave-up / "
+                                     "failed) item; the status text stops counting it")
+    rd.add_argument("item", nargs="?")
+    rd.add_argument("--all", action="store_true")
     a = ap.parse_args(argv)
+    if a.cmd == "read":
+        if not a.item and not a.all:
+            ap.error("read needs an item id or --all")
+        ids = mark_read(ROOT, None if a.all else a.item)
+        print(ascii_text(f"read: {', '.join(ids) or 'none'}"))
+        return 0
     if a.cmd == "session":
         rows = [f"{o['id']} {o.get('note', '')} needs: {', '.join(o['needs'])}"
                 for o in session_orders(ROOT)]
