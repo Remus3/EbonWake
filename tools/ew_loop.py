@@ -113,7 +113,7 @@ from loop_roadmap import (  # noqa: E402
     plan_depends, plan_doc, plan_titles, resolve_item, roadmap_flip_time, roadmap_rows,
     RUN_FIELDS, VERDICTS_REL, _KEY_RX, _norm_words, base_kind, flip_roadmap,  # noqa: F401
     resolve_roadmap, title_tokens,  # noqa: F401
-    dive_backoff, dive_history,
+    dive_backoff, dive_backoff_until, dive_history, DIVE_ZERO_STREAK,
 )
 from loop_inbox import (  # noqa: E402
     InboxMixin, missing_ordered, order_prompt, order_settled, session_done, session_needs,
@@ -1219,8 +1219,10 @@ class Tick(InboxMixin, MergeMixin):
             return None
         # W44: weekly after 3 dives in a row proposed 0 plans; any plan resets
         today = _dt.datetime.fromtimestamp(self.d.clock()).date()
-        if dive_backoff(dive_history(self.d.main_tree, self.d.git), today):
+        history = dive_history(self.d.main_tree, self.d.git)
+        if dive_backoff(history, today):
             self.dive_backed_off = True
+            self.dive_backoff_until = dive_backoff_until(history)  # W48 EW-3
             return None
         prompt = deep_dive_prompt(self.d.main_tree, date, self.cfg["max_new_plans_per_day"],
                                   plan_titles(self.d.main_tree))
@@ -1377,11 +1379,12 @@ class Tick(InboxMixin, MergeMixin):
         if extra.get("parked_warning"):
             self.step(extra["parked_warning"])
 
-    def write(self, state, task, lines, started):
+    def write(self, state, task, lines, started, reason=None):
         now = self.d.clock()
         try:
+            kw = {"reason": reason} if reason else {}
             self.d.write_status(self.root, CODE, state, task, started, self.d.budget,
-                                task_eta_s=None, next_tick=now + self.cfg["tick_s"])
+                                task_eta_s=None, next_tick=now + self.cfg["tick_s"], **kw)
             self.status_parked(now)
         except OSError:
             pass
@@ -1444,7 +1447,15 @@ class Tick(InboxMixin, MergeMixin):
         state = {"halted": "halted", "backoff": "backoff", "runs cap": "limit",
                  "budget unreadable": "refused"}.get(why, "running" if in_flight else "idle")
         task = f"{len(in_flight)} lanes" if in_flight else "Idle"
-        return self.write(state, task, lines, started)
+        reason = None
+        if not in_flight and getattr(self, "dive_backed_off", False):
+            # W48 EW-3: say why the idle loop is not diving, and until when.
+            # The kit caps task at 24 chars: MM-DD there, the full date and
+            # the why in the kit's optional reason field (80 chars).
+            until = getattr(self, "dive_backoff_until", None) or "?"
+            task = f"dive backoff until {until[5:] or until}"
+            reason = f"{DIVE_ZERO_STREAK} plan-free dives in a row; weekly dive due {until}"
+        return self.write(state, task, lines, started, reason=reason)
 
 
 def _fire_of(doc):

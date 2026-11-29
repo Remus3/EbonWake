@@ -314,6 +314,16 @@ def dive_backoff(history, today, streak=DIVE_ZERO_STREAK, days=DIVE_BACKOFF_DAYS
     return (today - last).days < days
 
 
+def dive_backoff_until(history, days=DIVE_BACKOFF_DAYS):
+    """W48 EW-3: the YYYY-MM-DD the weekly dive is due again (newest dive +
+    `days`), or None for an empty history."""
+    if not history:
+        return None
+    import datetime as _dt
+    last = _dt.datetime.strptime(history[-1][0], "%Y%m%d").date()
+    return (last + _dt.timedelta(days=days)).isoformat()
+
+
 def dive_history(tree, git, limit=40):
     """Each deep-dive commit in `tree` (the one that added a
     docs/research/NNNN-deep-dive-<date>.md), with the count of

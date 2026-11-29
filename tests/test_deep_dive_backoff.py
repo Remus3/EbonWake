@@ -73,3 +73,33 @@ def test_tick_skips_the_dive_while_backed_off(tmp_path, monkeypatch):
     monkeypatch.setattr(ew_loop, "dive_history", lambda tree, g: zero[:2] + [(zero[2][0], 1)])
     ew_loop.tick(deps=d, no_push=True)
     assert len(d.seen["launch"]) == 1 and d.seen["launch"][0].startswith("DD-")
+
+
+@pytest.mark.git
+def test_backoff_shows_in_inbox_status_task(tmp_path, monkeypatch):
+    """W48 EW-3: during a backoff the status task reads `dive backoff until
+    <date> (3 plan-free dives)`, not Idle; after it the task is Idle again."""
+    import json
+    rm = ROADMAP.replace("[ ] open", "[x] done")
+    root = make_root(tmp_path, roadmap=rm, handoff="")
+    d = deps(root)
+    today = _dt.datetime.fromtimestamp(d.clock()).date()
+    zero = [((today - _dt.timedelta(days=k)).strftime("%Y%m%d"), 0) for k in (3, 2, 1)]
+    monkeypatch.setattr(ew_loop, "dive_history", lambda tree, g: zero)
+    ew_loop.tick(deps=d, no_push=True)
+    until = (today - _dt.timedelta(days=1) + _dt.timedelta(days=7)).isoformat()
+    status = json.loads((root / "ops/loop/control/inbox_status.json").read_text())
+    # the kit caps task at 24 chars: MM-DD there, the full date in reason
+    assert status["task"] == f"dive backoff until {until[5:]}"
+    assert status["reason"] == f"3 plan-free dives in a row; weekly dive due {until}"
+    assert status["state"] == "idle"
+    monkeypatch.setattr(ew_loop, "dive_history", lambda tree, g: zero[:2] + [(zero[2][0], 1)])
+    ew_loop.tick(deps=d, no_push=True)
+    status = json.loads((root / "ops/loop/control/inbox_status.json").read_text())
+    assert not status["task"].startswith("dive backoff") and "reason" not in status
+
+
+def test_backoff_until_date():
+    from loop_roadmap import dive_backoff_until
+    assert dive_backoff_until([("20261029", 0), ("20261031", 0)]) == "2026-11-07"
+    assert dive_backoff_until([]) is None
