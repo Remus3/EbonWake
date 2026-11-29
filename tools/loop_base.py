@@ -44,7 +44,8 @@ NOTE_STAMP = "%Y-%m-%d-%H%M"  # the fleet's dashed note stamp (kit batch_note)
 GATE_CACHE_REL = CONTROL_REL / "gate_verdicts.json"
 GATE_CACHE_MAX = 200
 RED_TTL_S = 2 * 3600
-INFRA_RX = re.compile(r"SUITE-GATE:|TimeoutExpired|OSError|SubprocessError|fail closed")
+INFRA_RX = re.compile(r"SUITE-GATE:|TimeoutExpired|OSError|SubprocessError|fail closed|"
+                      r"^infra-failed:")
 # Responder diet (operator 2026-10-05) + kit v8 item 14: an ORDER / FIX /
 # RULING note escalates to a lane work item (a lane does the work, the loop
 # answers after merge); any other note is classified for free and only what
@@ -92,6 +93,9 @@ ATTENTION_STATES = ("merge-conflict", "merge-refused", "failed-dirty", "lane-dir
 # an item in these states holds its unmerged work in rec["worktree"]
 HOLD_STATES = ("ran", "committed")
 IN_FLIGHT = ("dispatched",) + HOLD_STATES
+# MAIN ORDER N3cf894 item 3: a loop item that ended here and that no session
+# has read (no "read" stamp, `ew_loop.py read`) is counted in the status text
+DEAD_STATES = ("gave-up", "failed")
 # plan 058: a conflicting lane commit is kept under this ref in the main
 # checkout (a re-claimed lane worktree can never orphan it) until it merges
 KEEP_REF = "refs/ew/keep/"
@@ -101,6 +105,10 @@ RESOLVABLE = ("merge-conflict", "merge-refused", "refused", "lost", "paused", "n
 MARKER_RX = re.compile(r"^(<{7}|>{7})(\s|$)", re.M)
 DIRTY_WT_RX = re.compile(r"lane worktree (.+?) is dirty")
 LIMIT_RX = re.compile(r"usage limit|rate[ -]?limit|\b429\b|limit reached|overloaded", re.I)
+# MAIN ORDER N3cf894 item 1: a request throttle ("temporarily limiting
+# requests") is not a failed attempt: the item goes back to pending (paused)
+# and dispatches once backoff.json's until has passed.
+THROTTLE_RX = re.compile(r"temporarily limiting requests", re.I)
 VERDICT_RX = re.compile(r"^\s*VERDICT:\s*(PASS|FAIL)\b", re.I | re.M)
 ROW_RX = re.compile(r"^\|\s*(\d{3})\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$")
 # plan 019: a plan doc's first `Depends on:` line names the plans it builds on
@@ -271,7 +279,47 @@ def route_kw(routes, kind, note, pick_effort):
 
 
 def is_limit(text):
-    return bool(text) and bool(LIMIT_RX.search(str(text)))
+    return bool(text) and bool(LIMIT_RX.search(str(text)) or is_throttle(text))
+
+
+def is_throttle(text):
+    return bool(text) and bool(THROTTLE_RX.search(str(text)))
+
+
+def _ended_at(rec):
+    for key in ("finished", "dispatched", "updated"):
+        t = epoch_of(rec.get(key)) if rec.get(key) else None
+        if t is not None:
+            return t
+    return None
+
+
+def dead_items(recs, now):
+    """Order N3cf894 item 3: (count, oldest age in whole days) of the loop
+    items in DEAD_STATES that no session has read. Age runs from the item's
+    finished, else dispatched, else updated stamp; never negative."""
+    dead = [r for r in recs.values() if r.get("state") in DEAD_STATES and not r.get("read")]
+    ages = [max(now - t, 0) for t in (_ended_at(r) for r in dead) if t is not None]
+    return len(dead), int(max(ages) // 86400) if ages else 0
+
+
+def dead_items_text(n, days):
+    return f"dead items: {n}, oldest {days} days"
+
+
+def mark_read(root, iid=None, clock=time.time):
+    """A session has read a dead item (or every one, iid None): stamp "read"
+    so the status text stops counting it. Returns the ids stamped; a second
+    call stamps nothing (idempotent)."""
+    items = Items(root)
+    out = []
+    for rec in items.all().values():
+        if (iid is None or rec["id"] == iid) and rec.get("state") in DEAD_STATES \
+                and not rec.get("read"):
+            rec["read"] = iso(clock())
+            items.put(rec)
+            out.append(rec["id"])
+    return out
 
 
 def next_number(root, rel, pattern, width):
@@ -303,3 +351,106 @@ class Items:
             if isinstance(rec, dict) and rec.get("id"):
                 out[rec["id"]] = rec
         return out
+
+
+# ---------------------------------------------------------------- backoff
+# (order N3cf894 moved these out of the loop tick module to keep it under its
+# size cap; re-exported there, the same objects)
+
+def backoff_until(root):
+    doc = read_json(Path(root) / BACKOFF_REL, {}) or {}
+    return float(doc.get("until", 0) or 0)
+
+
+def backoff_hit(root, now, reason):
+    doc = read_json(Path(root) / BACKOFF_REL, {}) or {}
+    prev = int(doc.get("delay_s", 0) or 0)
+    delay = min(prev * 2, BACKOFF_CAP_S) if prev else BACKOFF_BASE_S
+    doc = {"delay_s": delay, "until": now + delay, "reason": ascii_text(reason, 200),
+           "since": iso(now)}
+    atomic_write(Path(root) / BACKOFF_REL, json.dumps(doc))
+    return doc
+
+
+def backoff_clear(root):
+    p = Path(root) / BACKOFF_REL
+    if p.exists() and (read_json(p, {}) or {}).get("delay_s"):
+        atomic_write(p, json.dumps({"delay_s": 0, "until": 0}))
+
+
+def spawn_block(root, budget, now):
+    """Why spawning must stop now (item f), or None. Shared by the tick and the
+    detached lane worker, which re-checks after dispatch."""
+    if (Path(root) / HALT_REL).exists():
+        return "halted"
+    if backoff_until(root) > now:
+        return "backoff"
+    if not budget.readable():
+        return "budget unreadable"
+    if budget.used() >= budget.cap - HEADROOM:
+        return "runs cap"
+    return None
+
+
+# ---------------------------------------------------------------- plan 137 stalls
+
+STALL_FLOOR_S = 600  # a progress file is never stalled under 10 min of silence
+
+
+def stall_of(doc, now, floor_s=STALL_FLOOR_S):
+    """Seconds a running lane's progress doc has been silent when that exceeds
+    max(2 x its eta_s, floor_s) (FLEET item 12), else None. A finished,
+    failed or blocked doc never stalls; a missing doc or `updated` is unknown,
+    and unknown is not stalled."""
+    if not isinstance(doc, dict) or doc.get("status") != "running":
+        return None
+    updated = epoch_of(doc.get("updated"))
+    if updated is None:
+        return None
+    try:
+        eta_s = float(doc.get("eta_s") or 0)
+    except (TypeError, ValueError):
+        eta_s = 0.0
+    silent = now - updated
+    return int(silent) if silent > max(2 * eta_s, floor_s) else None
+
+
+def _fire_of(doc):
+    """A loop.json doc's fire count; 0 for a malformed doc or value (plan 149
+    TOOLS-08: a bad loop.json never stops the tick write or the checklist)."""
+    v = doc.get("fire") if isinstance(doc, dict) else None
+    if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+        return 0
+    try:
+        return max(int(v), 0)
+    except (ValueError, OverflowError):
+        return 0
+
+
+def fire_count(prev):
+    """This tick's fire number: the previous loop.json's plus one."""
+    return _fire_of(prev) + 1
+
+
+def handoff_session(text):
+    """The `SESSION: <n>` counter of a hand-off file (CLAUDE.md loop rule 5), or None."""
+    m = re.search(r"^SESSION:\s*(\d+)\s*$", text or "", re.M)
+    return int(m.group(1)) if m else None
+
+
+# Order N3cf894 item 2: a pytest summary line of one failing test
+FAILED_TEST_RX = re.compile(r"^(?:FAILED|ERROR) (\S+)(?: - (.*))?$", re.M)
+
+
+def timeout_only(detail):
+    """(failed gate command, [test ids]) when a red gate's output holds only
+    TimeoutError failures (every FAILED / ERROR summary line names it), else
+    (None, []). The command is the detail's first line minus ` rc=N`."""
+    head, _, body = (detail or "").partition("\n")
+    m = re.match(r"^(.*) rc=-?\d+$", head)
+    if not m or "pytest" not in m.group(1):
+        return None, []
+    hits = FAILED_TEST_RX.findall(body)
+    if not hits or not all("TimeoutError" in (why or "") for _, why in hits):
+        return None, []
+    return m.group(1), list(dict.fromkeys(tid for tid, _ in hits))
