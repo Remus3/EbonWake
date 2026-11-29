@@ -117,6 +117,53 @@ def session_paths(name, text):
     return hits
 
 
+# W48 EW-5: an order's items. "## N. title" sections when the note has any
+# (N3cf894), else top-level "N. text" list lines (the W48 ORDER). An item runs
+# to the next item or the next other "## " heading.
+_SECTION_ITEM = re.compile(r"^##\s+(\d+)\.\s+\S", re.M)
+_LIST_ITEM = re.compile(r"^(\d+)\.\s+\S", re.M)
+_ANY_HEADING = re.compile(r"^##\s", re.M)
+
+
+def order_items(text):
+    """[(number, item text)] of an order note, in order; [] when it has none."""
+    text = text or ""
+    starts = list(_SECTION_ITEM.finditer(text)) or list(_LIST_ITEM.finditer(text))
+    out = []
+    for i, m in enumerate(starts):
+        end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+        nxt = next((h.start() for h in _ANY_HEADING.finditer(text, m.end(), end)
+                    if not _SECTION_ITEM.match(text, h.start())), end)
+        out.append((m.group(1), text[m.start():min(end, nxt)]))
+    return out
+
+
+def item_session_paths(item, body):
+    """The protected targets ONE item orders changed: a path its own sentences
+    order changed, or (EW-1) a back-referenced set when the body lists it."""
+    sentences = _SENTENCE_END.split(_HEADING.sub(r"\1\n", item or ""))
+    backref = any(_ordered_in(s, _BACKREF) for s in sentences)
+    return [target for target, rx in BODY_TARGETS
+            if any(_ordered_in(s, rx) for s in sentences) or (backref and _listed(body, rx))]
+
+
+def split_order(order):
+    """{"lane": [item numbers], "parked": {number: [targets]}} when only SOME
+    items of the order change a protected path; None otherwise (no items,
+    none or all protected, or a kit note NAME, which parks the whole order)."""
+    name, text = order.get("note", "") or "", order.get("text", "") or ""
+    if any(rx.search(name) for _, rx in SESSION_TARGETS):
+        return None
+    lane, parked = [], {}
+    for num, item in order_items(text):
+        hits = item_session_paths(item, text)
+        if hits:
+            parked[num] = hits
+        else:
+            lane.append(num)
+    return {"lane": lane, "parked": parked} if lane and parked else None
+
+
 # Plan 164: a session-routed order unsettled this long gets one BLOCKED ANSWER
 # naming what it needs (EW has few interactive sessions; the sender heard nothing).
 SESSION_WAIT_S = 24 * 3600
@@ -143,10 +190,24 @@ def session_wait_note(name, oid, needs, hours):
             "verdicts. This note is sent once per order and is not repeated.\n")
 
 
+def split_prompt(split):
+    """W48 EW-5: the lane's part of a split order, '' for an unsplit one."""
+    if not split:
+        return ""
+    parked = "; ".join(f"item {n} (needs {', '.join(h)})" for n, h in split["parked"].items())
+    return ("This order is SPLIT. Do ONLY items " + ", ".join(split["lane"]) + ". "
+            "These items are parked for an interactive EW session because they change "
+            "a path a lane cannot write: " + parked + ". Do not touch them; list each "
+            "in the section as BLOCKED (parked for an interactive EW session: needs "
+            + "; ".join(", ".join(h) for h in split["parked"].values())
+            + "), naming its paths. ")
+
+
 def order_prompt(order):
     att = [a for a in order.get("attachments") or [] if isinstance(a, str)]
     return ("You are an Ebonwake (EW) build lane in a detached git worktree. Read "
-            "CLAUDE.md first. Carry out the channel ORDER note below in THIS tree. Do "
+            "CLAUDE.md first. " + split_prompt(split_order(order))
+            + "Carry out the channel ORDER note below in THIS tree. Do "
             "every item that needs only repo files. An item needing a password, an OAuth "
             "grant, a download, a tool outside your allow list or a physical act is left "
             "undone. A dependency bump is not a download: run `npm install` / `npm ci` "
@@ -299,6 +360,8 @@ def session_needs(order, rec):
     """What routes an order to the session: plan 091 protected targets, plus
     plan 161's all-BLOCKED lane result."""
     hits = session_paths(order.get("note", ""), order.get("text", ""))
+    if hits and split_order(order):
+        hits = []  # W48 EW-5: a lane does the unprotected items, parks the rest
     if (rec or {}).get("session_route") == "all-blocked":
         hits.append(ALL_BLOCKED)
     return hits
