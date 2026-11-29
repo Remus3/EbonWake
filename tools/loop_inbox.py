@@ -81,14 +81,38 @@ def _ordered_in(sentence, rx):
     return False
 
 
+# W48 EW-1: a sentence ordering a change to "both files" / "these files" /
+# "each file" refers back to the paths LISTED elsewhere in the note (N19c528
+# listed two .claude/agents/ files under Evidence; its item said "both files").
+_BACKREF = re.compile(r"\b(?:both|these|those|each|every)\s+(?:\d+\s+)?(?:files?|paths?)\b"
+                      r"|\ball\s+(?:of\s+)?(?:these|those|the)\s+files\b", re.I)
+_LIST_LINE = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+(.*)$", re.M)
+
+
+def _listed(text, rx):
+    """True when a list entry of the note IS a path under target `rx` (the entry
+    starts with it, backticks allowed); an item sentence that merely mentions a
+    kit command is not a listed path."""
+    for m in _LIST_LINE.finditer(text or ""):
+        entry = m.group(1).lstrip("`'\"")
+        hit = rx.search(entry)
+        if hit and hit.start() == 0:
+            return True
+    return False
+
+
 def session_paths(name, text):
     """The protected targets an order changes, fixed order. Plan 164: the note
     NAME counts on any match (every fleet kit note carries its version there);
-    the body counts only a protected path a sentence orders changed."""
+    the body counts only a protected path a sentence orders changed. W48 EW-1:
+    a sentence ordering a back-referenced set changed counts every protected
+    path listed (as a list entry) anywhere in the body."""
     sentences = _SENTENCE_END.split(_HEADING.sub(r"\1\n", text or ""))
+    backref = any(_ordered_in(s, _BACKREF) for s in sentences)
     hits = []
     for (target, name_rx), (_, body_rx) in zip(SESSION_TARGETS, BODY_TARGETS):
-        if name_rx.search(name or "") or any(_ordered_in(s, body_rx) for s in sentences):
+        if name_rx.search(name or "") or any(_ordered_in(s, body_rx) for s in sentences) \
+                or (backref and _listed(text, body_rx)):
             hits.append(target)
     return hits
 
