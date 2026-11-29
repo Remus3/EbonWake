@@ -17,6 +17,7 @@ from loop_base import (
     iso, read_json, read_jsonl, with_hop,
 )
 from loop_prompts import GATES
+import handoff_lint
 
 ROSTER_REL = Path("ops/fleet_roster.json")  # MAIN's fleet roster, relative to its root
 ROSTER_UP = 3  # MAIN's inbox dir sits at most this many levels under its root
@@ -526,6 +527,33 @@ def triage_spawn_kwargs(fi):
 class InboxMixin:
     """Plan 107: mixed into ew_loop.Tick. The Tick's inbox pass (b.): notes
     in, answers and orders out."""
+
+    # -- status fields beside the kit's (Tick methods moved here for the plan 107 size cap)
+    def status_parked(self, now):
+        """Order Nd11eb1 item 3: the parked item and its age beside the kit's
+        status fields (the kit owns the schema and rewrites the file on a spawn,
+        so the next tick restores these). Nothing parked = the file is untouched."""
+        extra = parked_status(parked_items(self.root, self.cfg["inbox_dir"], now))
+        if not extra:
+            return
+        path = self.root / self.d.kit.STATUS_REL
+        doc = read_json(path, None)
+        if isinstance(doc, dict):
+            atomic_write(path, json.dumps(dict(doc, **extra), indent=1))
+        if extra.get("parked_warning"):
+            self.step(extra["parked_warning"])
+
+    def status_handoff(self):
+        """W48 EW-6: the count of hand-off running claims the loop state
+        contradicts (tools/handoff_lint.py) beside the kit's status fields;
+        each mismatch is a tick log line."""
+        found = handoff_lint.mismatches(self.d.main_tree)
+        path = self.root / self.d.kit.STATUS_REL
+        doc = read_json(path, None)
+        if isinstance(doc, dict):
+            atomic_write(path, json.dumps(dict(doc, handoff_mismatches=len(found)), indent=1))
+        for line in found[:3]:
+            self.step(ascii_text(line, 160))
 
     # -- b. inbox
     def inbox(self):
