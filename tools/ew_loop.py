@@ -96,7 +96,7 @@ from loop_base import (  # noqa: E402
     NEED_RX, PROGRESS_TASK, PUSH_LAST_REL, PUSH_WORKER_REL, REVIEW_LOG_KEEP,
     REVIEW_START_S, TICK_TARGET_S, VERDICT_RX, VERIFY_EXTRA, _BREAKAWAY, _DETACHED,
     _NO_WINDOW, _norm_path, ascii_text, atomic_write, epoch_of, is_limit, iso,
-    load_config, read_json, route_kind, route_kw,
+    load_config, read_json, route_kind, route_kw, size_route,
     CONTROL_REL, DEFAULT_MAX_NOTES, DEFAULT_MAX_PLANS, DELIVERY_REL, DEPENDS_RX,  # noqa: F401
     DEP_ID_RX, GATE_CACHE_MAX, GATE_CACHE_REL, HOP_RX, INBOX_REL, ITEMS_REL, KEEP_REF,  # noqa: F401
     LANE_TIMEOUT_S, LEGACY_LEDGER_REL, LIMIT_RX, NOTE_HEAD, NOTE_MAX, NOTE_STAMP,  # noqa: F401
@@ -1526,6 +1526,21 @@ def tick(dry_run=False, no_push=False, deps=None):
 
 # ---------------------------------------------------------------- lane worker
 
+def size_text(root, rec):
+    """W48 EW-7: the text a lane build is sized by: a plan's doc, an order's
+    note (the part of its prompt after the NOTE marker), a hand-off item's
+    text; '' when none is on record (unsized keeps opus)."""
+    kind = route_kind(rec)
+    if kind == "plan":
+        return plan_doc(root, rec.get("id")) or ""
+    if kind == "order":
+        prompt = str(rec.get("prompt") or "")
+        return prompt.split("--- NOTE ", 1)[1] if "--- NOTE " in prompt else ""
+    if kind == "handoff":
+        return str(rec.get("text") or "")
+    return ""
+
+
 def lane_worker(iid, deps=None, run_lane=None):
     """The detached process for one dispatched item: one ew_lane.run_lane call."""
     d = deps or Deps()
@@ -1556,10 +1571,18 @@ def lane_worker(iid, deps=None, run_lane=None):
     extra = {"extra": DEEP_EXTRA} if rec.get("kind") == "deep-dive" else {}
     # plan 099: model / effort by item kind, recorded on the item
     route = route_kw(cfg["routes"], route_kind(rec), f"lane-{rec['lane']}", d.pick_effort)
+    # W48 EW-7: a small plan / order / hand-off builds on sonnet at medium
+    route, why = size_route(route, route_kind(rec), size_text(d.root, rec),
+                            rec.get("attempts", 1) > 1 or rec.get("rounds", 0) > 0,
+                            exists=lambda p: (Path(d.root) / p).exists())
     rec["route"] = route
+    rec["route_why"] = why
 
     def spawn(root, code, prompt, **kw):
         kw.update(extra, halt_file=halt)  # the kit refuses if HALT appears meanwhile
+        # W48 EW-7: the usage line's note names the model choice and why
+        kw["note"] = ascii_text(f"{kw.get('note') or 'lane'} {route['model']}/"
+                                f"{route['effort']} ({why})", 120)
         if rec.get("kind") == "resolve":
             # plan 058: lanes have no git merge in their allow list, so the
             # worker starts the merge in the claimed (clean, main) worktree

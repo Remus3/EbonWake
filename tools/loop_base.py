@@ -270,6 +270,44 @@ def route_kw(routes, kind, note, pick_effort):
     return {"model": model, "effort": pick_effort(note, effort)}
 
 
+# W48 EW-7: a small build runs on sonnet at medium. "Small" = the plan doc /
+# order note / hand-off text names fewer than SIZE_FILES_MAX files and no new
+# module; opus stays for a new module, a retry (refuted or failed attempt), a
+# big plan, or a text that cannot be sized (none on record).
+SIZE_FILES_MAX = 10
+SIZE_KINDS = ("plan", "order", "handoff")
+SMALL_ROUTE = ("sonnet", "medium")
+_SIZE_FILE_RX = re.compile(
+    r"(?<![\w./-])((?:[\w.-]+/)*[\w-]+\.(?:py|js|mjs|cjs|ts|json|md|html|css|txt|ps1|"
+    r"ya?ml|toml))\b")
+_NEW_MODULE_RX = re.compile(r"\bnew (?:module|file|tool|script|package)\b", re.I)
+_CODE_FILE = re.compile(r"^(?:tools|server|app|tests)/.+\.(?:py|js|mjs|cjs|ts)$")
+
+
+def size_route(route, kind, text, retry, exists=None):
+    """(route, why) for one lane build. `route` = {"model", "effort"} from
+    route_kw; `exists(path)` -> bool for a repo path (a named code file that
+    does not exist yet is a new module); `retry` = a refuted / repeated run."""
+    if kind not in SIZE_KINDS or route.get("model") != "opus":
+        return route, f"kind {kind}"
+    if retry:
+        return route, "retry keeps opus"
+    text = text or ""
+    if not text.strip():
+        return route, "unsized keeps opus"
+    files = sorted(set(_SIZE_FILE_RX.findall(text)))
+    new = _NEW_MODULE_RX.search(text)
+    if not new and exists is not None:
+        new = next((f for f in files if _CODE_FILE.match(f) and not exists(f)), None)
+    if new:
+        label = new if isinstance(new, str) else new.group(0)
+        return route, f"new module ({label}) keeps opus"
+    if len(files) >= SIZE_FILES_MAX:
+        return route, f"{len(files)} files keeps opus"
+    return ({"model": SMALL_ROUTE[0], "effort": SMALL_ROUTE[1]},
+            f"{len(files)} files, no new module")
+
+
 def is_limit(text):
     return bool(text) and bool(LIMIT_RX.search(str(text)))
 

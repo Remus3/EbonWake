@@ -82,8 +82,10 @@ def test_route_kind():
     assert rk({"kind": "mystery", "id": "x"}) == "plan"
 
 
-def _worker(tmp_path, kind, iid="012", **extra):
+def _worker(tmp_path, kind, iid="012", plan_text=None, spawn=None, **extra):
     root = L.make_root(tmp_path)
+    if plan_text is not None:  # W48 EW-7: the plan doc the build is sized by
+        (root / "docs" / "plans" / "012-grind-spots.md").write_text(plan_text, newline="\n")
     items = ew_loop.Items(root)
     items.put(dict({"id": iid, "kind": kind, "state": "dispatched", "lane": "build",
                     "prompt": "p", "title": "t", "label": "l", "attempts": 1}, **extra))
@@ -91,16 +93,58 @@ def _worker(tmp_path, kind, iid="012", **extra):
 
     def run_lane(lane, prompt, **kw):
         seen.append(kw)
+        if spawn is not None:  # through lane_worker's spawn wrapper (usage note)
+            kw["spawn"](root, "EW", prompt, note=f"lane-{lane}", cwd=tmp_path)
         return {"rc": 0, "error": None, "worktree": "wt"}
 
-    assert ew_loop.lane_worker(iid, deps=L.deps(root), run_lane=run_lane) == 0
+    d = L.deps(root, spawn=spawn) if spawn is not None else L.deps(root)
+    assert ew_loop.lane_worker(iid, deps=d, run_lane=run_lane) == 0
     return seen[0], items.get(iid)
 
 
+NEW_MODULE_PLAN = "# Plan 012 - x\n\nAdd tools/brand_new.py and wire it into tools/ew_loop.py.\n"
+
+
 def test_plan_lane_runs_opus_and_records_the_route(tmp_path):
-    kw, rec = _worker(tmp_path, "plan")
+    kw, rec = _worker(tmp_path, "plan", plan_text=NEW_MODULE_PLAN)
     assert kw["model"] == "opus" and kw["effort"] == "medium" and kw["writes_code"] is True
     assert rec["route"] == {"model": "opus", "effort": "medium"}
+    assert rec["route_why"] == "new module (tools/brand_new.py) keeps opus"
+
+
+def test_small_plan_builds_on_sonnet_medium_and_logs_it_in_the_usage_note(tmp_path):
+    """W48 EW-7: fewer than 10 files, no new module -> sonnet at medium."""
+    sp = L.FakeSpawn()
+    kw, rec = _worker(tmp_path, "plan", spawn=sp,
+                      plan_text="# Plan 012 - x\n\nFix docs/plans/ROADMAP.md and README.md.\n")
+    assert (kw["model"], kw["effort"]) == ("sonnet", "medium")
+    assert rec["route"] == {"model": "sonnet", "effort": "medium"}
+    assert rec["route_why"] == "2 files, no new module"
+    assert sp.calls[0]["note"] == f"lane-build sonnet/medium ({rec['route_why']})"
+
+
+def test_big_plan_and_retry_keep_opus(tmp_path):
+    big = "# Plan 012\n\n" + "".join(f"- tools/f{i}.py\n" for i in range(10))
+    kw, rec = _worker(tmp_path / "a", "plan", plan_text=big)
+    assert kw["model"] == "opus"
+    small = "# Plan 012\n\nFix README.md.\n"
+    kw, rec = _worker(tmp_path / "b", "plan", plan_text=small, attempts=2)
+    assert kw["model"] == "opus" and rec["route_why"] == "retry keeps opus"
+    kw, rec = _worker(tmp_path / "c", "plan", plan_text=small, rounds=1)
+    assert kw["model"] == "opus"
+
+
+def test_size_route_rules():
+    opus = {"model": "opus", "effort": "medium"}
+    sr = ew_loop.size_route
+    assert sr(opus, "plan", "", False) == (opus, "unsized keeps opus")
+    assert sr(opus, "order", "Fix tools/a.py.", False, exists=lambda p: True)[0] == \
+        {"model": "sonnet", "effort": "medium"}
+    assert sr(opus, "order", "Add a new module for x.", False)[1].startswith("new module")
+    assert sr({"model": "sonnet", "effort": "medium"}, "data", "x", False)[1] == "kind data"
+    nine = " ".join(f"docs/n{i}.md" for i in range(9))
+    assert sr(opus, "handoff", nine, False)[0]["model"] == "sonnet"
+    assert sr(opus, "handoff", nine + " docs/n9.md", False)[0]["model"] == "opus"
 
 
 def test_data_deep_dive_and_handoff_routes(tmp_path):
