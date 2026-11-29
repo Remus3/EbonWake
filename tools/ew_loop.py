@@ -119,7 +119,7 @@ from loop_roadmap import (  # noqa: E402
 )
 from loop_inbox import (  # noqa: E402
     InboxMixin, missing_ordered, order_prompt, order_settled, session_done, session_needs,
-    parked_items, parked_status, session_orders, settled_notes,
+    session_orders, settled_notes,
     session_paths, FLOORS_IN_HOOKS, SESSION_TARGETS, inbox_prompt, order_id, queued_orders,  # noqa: F401
     triage_spawn_kwargs,  # noqa: F401
 )
@@ -1365,20 +1365,6 @@ class Tick(InboxMixin, MergeMixin):
             if not h.get("reason"):
                 add(h["id"], h["text"], f"{h['skip']}-only, skipped", None)
         return out
-
-    def status_parked(self, now):
-        """Order Nd11eb1 item 3: the parked item and its age beside the kit's
-        status fields (the kit owns the schema and rewrites the file on a spawn,
-        so the next tick restores these). Nothing parked = the file is untouched."""
-        extra = parked_status(parked_items(self.root, self.cfg["inbox_dir"], now))
-        if not extra:
-            return
-        path = self.root / self.d.kit.STATUS_REL
-        doc = read_json(path, None)
-        if isinstance(doc, dict):
-            atomic_write(path, json.dumps(dict(doc, **extra), indent=1))
-        if extra.get("parked_warning"):
-            self.step(extra["parked_warning"])
 
     def write(self, state, task, lines, started, reason=None):
         now = self.d.clock()

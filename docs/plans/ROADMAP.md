@@ -423,3 +423,14 @@ MAIN FIX 2026-11-27-1610 to EW (MF-4 agent model/effort pins, 2 files). ONE ANSW
 - (1) .claude/agents/verifier.md add `model: sonnet` + `effort: medium` frontmatter: BLOCKED - same reason as above.
 - (1) read back `python ops/fleet_kit/fleet_headless.py agents --root .` (zero `warn MF-4` lines): BLOCKED - running python was denied in this lane run; run it after the two edits land.
 - Progress file ops/loop/control/progress/N19c528.json: BLOCKED - not written; this lane's python and out-of-worktree writes were denied.
+
+## Order N166ee3 - blocked items
+
+MAIN ORDER 2026-11-16-2145 to EW (E: root items to the EW sidecar). Split order: this lane did items 1, 2, 5; items 3, 4 parked for an interactive EW session. ONE ANSWER (HOP: 2), written by the loop after merge.
+
+- (1) E: root item `ew-worktrees` (empty parent, 2026-11-08) is EW's: DONE - confirmed ours by ROADMAP row 106 (session 45 `git worktree move` left the old ../ew-worktrees in place, empty); `git worktree list` read this run = main checkout + <sidecar>/EW/Worktree/lane-0 and lane-1 only, so no live worktree is registered under it.
+- (2) Move / Recycle Bin the empty `ew-worktrees` folder at the E: root and read back the E: root listing: BLOCKED - this lane's tool access is limited to its own worktree (a Test-Path on the E: root folder was refused), so it cannot check, move or Recycle Bin it; an interactive EW session does it: consumer check (scheduled task, env var, junction, config), then Recycle Bin (Shell.Application namespace 10 move, never a direct unlink) since it is empty and superseded, then read back the E: root listing.
+- (3) Root cause: update CLAUDE.md (Headless-first order 10 names `../ew-worktrees/lane-<i>`) and docs to the sidecar layout <sidecar>/EW/Worktree/lane-<i>: BLOCKED (parked for an interactive EW session: needs CLAUDE.md) - paths: CLAUDE.md.
+- (4) Test that fails if code, CLAUDE.md, prompts or helper scripts name a drive-root scratch/temp/worktree path, and that runtime-derived paths lie under the EW sidecar: BLOCKED (parked for an interactive EW session: needs CLAUDE.md) - paths: CLAUDE.md (the test must scan it and it must be fixed first), tests/ (new test).
+- (5) Kit FYI (worktree fallback and headless TEMP/TMP, MAIN ROADMAP E-ROOT-KIT): NOT-APPLICABLE - no action ordered here; ops/fleet_kit/ untouched.
+- Progress file ops/loop/control/progress/N166ee3.json: BLOCKED - the write to the main checkout was not granted in this lane run.

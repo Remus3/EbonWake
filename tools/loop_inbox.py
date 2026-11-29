@@ -527,6 +527,21 @@ class InboxMixin:
     """Plan 107: mixed into ew_loop.Tick. The Tick's inbox pass (b.): notes
     in, answers and orders out."""
 
+    # -- status fields beside the kit's (Tick methods moved here for the plan 107 size cap)
+    def status_parked(self, now):
+        """Order Nd11eb1 item 3: the parked item and its age beside the kit's
+        status fields (the kit owns the schema and rewrites the file on a spawn,
+        so the next tick restores these). Nothing parked = the file is untouched."""
+        extra = parked_status(parked_items(self.root, self.cfg["inbox_dir"], now))
+        if not extra:
+            return
+        path = self.root / self.d.kit.STATUS_REL
+        doc = read_json(path, None)
+        if isinstance(doc, dict):
+            atomic_write(path, json.dumps(dict(doc, **extra), indent=1))
+        if extra.get("parked_warning"):
+            self.step(extra["parked_warning"])
+
     # -- b. inbox
     def inbox(self):
         inbox, outbox = self.cfg["inbox_dir"], self.cfg["outbox_dir"]
