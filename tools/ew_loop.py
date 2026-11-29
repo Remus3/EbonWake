@@ -80,6 +80,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import eta  # noqa: E402
 import ew_lane  # noqa: E402
+import handoff_lint  # noqa: E402
 import lane_samples  # noqa: E402
 import ledger_rotate  # noqa: E402
 import usage_ledger  # noqa: E402
@@ -1379,6 +1380,18 @@ class Tick(InboxMixin, MergeMixin):
         if extra.get("parked_warning"):
             self.step(extra["parked_warning"])
 
+    def status_handoff(self):
+        """W48 EW-6: the count of hand-off running claims the loop state
+        contradicts (tools/handoff_lint.py) beside the kit's status fields;
+        each mismatch is a tick log line."""
+        found = handoff_lint.mismatches(self.d.main_tree)
+        path = self.root / self.d.kit.STATUS_REL
+        doc = read_json(path, None)
+        if isinstance(doc, dict):
+            atomic_write(path, json.dumps(dict(doc, handoff_mismatches=len(found)), indent=1))
+        for line in found[:3]:
+            self.step(ascii_text(line, 160))
+
     def write(self, state, task, lines, started, reason=None):
         now = self.d.clock()
         try:
@@ -1386,6 +1399,7 @@ class Tick(InboxMixin, MergeMixin):
             self.d.write_status(self.root, CODE, state, task, started, self.d.budget,
                                 task_eta_s=None, next_tick=now + self.cfg["tick_s"], **kw)
             self.status_parked(now)
+            self.status_handoff()
         except OSError:
             pass
         fire = fire_count(read_json(self.root / self.d.kit.PROGRESS_REL / f"{PROGRESS_TASK}.json"))
