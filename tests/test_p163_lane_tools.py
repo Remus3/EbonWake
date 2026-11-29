@@ -45,6 +45,21 @@ def test_lane_tools_never_grant_a_bare_gh_or_git_or_commit():
     assert not any("dependabot/alerts" in t and "PATCH" in t for t in tools)
 
 
+def test_code_lanes_may_run_the_kit_agents_readback_and_progress_write_only():
+    """W48 EW-4: the kit read-back an order names and the kit progress write;
+    nothing wider (no bare python, no other kit subcommand)."""
+    tools = _tools(ew_lane.CODE_EXTRA)
+    assert "Bash(python ops/fleet_kit/fleet_headless.py agents:*)" in tools
+    assert "Bash(python ops/fleet_kit/fleet_headless.py progress:*)" in tools
+    kit = [t for t in tools if "fleet_kit" in t]
+    assert len(kit) == 2, kit
+    for bad in ("Bash(python:*)", "Bash(python ops/fleet_kit/fleet_headless.py:*)",
+                "Bash(python ops/fleet_kit/fleet_headless.py spawn:*)",
+                "Bash(python ops/fleet_kit/fleet_headless.py budget:*)",
+                "Bash(python ops/fleet_kit/fleet_headless.py route:*)"):
+        assert bad not in tools, bad
+
+
 def test_deep_dive_gets_no_dependency_tools():
     tools = _tools(ew_loop.DEEP_EXTRA)
     assert "WebFetch" in tools and "Bash(python -m pytest:*)" in tools

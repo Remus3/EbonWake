@@ -46,8 +46,14 @@ DEP_TOOLS = ("Bash(npm install:*),Bash(npm ci:*),Bash(npm ls:*),Bash(npm view:*)
              "Bash(git add:*),Bash(git status:*),Bash(git diff:*),"
              "Bash(gh api repos/{owner}/{repo}/dependabot/alerts:*),"
              "Bash(gh pr view:*),Bash(gh pr list:*)")
+# W48 EW-4: an order often names a kit read-back (N19c528: `python
+# ops/fleet_kit/fleet_headless.py agents --root .`) and lanes write their kit
+# progress file; bare python is not on the project allow list. Exactly these
+# two kit subcommands, nothing wider (no spawn / route / budget, no python:*).
+KIT_READBACK_TOOLS = ("Bash(python ops/fleet_kit/fleet_headless.py agents:*),"
+                      "Bash(python ops/fleet_kit/fleet_headless.py progress:*)")
 CODE_EXTRA = ("--permission-mode", "acceptEdits", "--allowedTools",
-              GATE_TOOLS + "," + DEP_TOOLS)
+              GATE_TOOLS + "," + DEP_TOOLS + "," + KIT_READBACK_TOOLS)
 sys.path.insert(0, str(ROOT / "tools"))
 import eta  # noqa: E402
 
