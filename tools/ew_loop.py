@@ -96,13 +96,13 @@ from loop_base import (  # noqa: E402
     NEED_RX, PROGRESS_TASK, PUSH_LAST_REL, PUSH_WORKER_REL, REVIEW_LOG_KEEP,
     REVIEW_START_S, TICK_TARGET_S, VERDICT_RX, VERIFY_EXTRA, _BREAKAWAY, _DETACHED,
     _NO_WINDOW, _norm_path, ascii_text, atomic_write, epoch_of, is_limit, iso,
-    load_config, read_json, route_kind, route_kw, size_route,
+    load_config, read_json, route_kind, route_kw,
     CONTROL_REL, DEFAULT_MAX_NOTES, DEFAULT_MAX_PLANS, DELIVERY_REL, DEPENDS_RX,  # noqa: F401
     DEP_ID_RX, GATE_CACHE_MAX, GATE_CACHE_REL, HOP_RX, INBOX_REL, ITEMS_REL, KEEP_REF,  # noqa: F401
     LANE_TIMEOUT_S, LEGACY_LEDGER_REL, LIMIT_RX, NOTE_HEAD, NOTE_MAX, NOTE_STAMP,  # noqa: F401
     ORDERS_REL, OUTBOX_REL, RED_TTL_S, RESOLVABLE, ROADMAP_REL, ROUTES, ROUTE_EFFORTS,  # noqa: F401
     ROW_RX, SKIP_TAGS, STOP, TICK_S, WATCH_REL, _DATA_ID, _ROUTE_MODEL, eta_label,  # noqa: F401
-    load_routes, next_number, read_jsonl, with_hop,  # noqa: F401
+    load_routes, next_number, read_jsonl, size_route, with_hop,  # noqa: F401
 )
 from loop_prompts import (  # noqa: E402
     deep_dive_prompt, fix_prompt, handoff_prompt, plan_prompt, verify_prompt,
@@ -114,7 +114,8 @@ from loop_roadmap import (  # noqa: E402
     plan_depends, plan_doc, plan_titles, resolve_item, roadmap_flip_time, roadmap_rows,
     RUN_FIELDS, VERDICTS_REL, _KEY_RX, _norm_words, base_kind, flip_roadmap,  # noqa: F401
     resolve_roadmap, title_tokens,  # noqa: F401
-    dive_backoff, dive_backoff_until, dive_history, DIVE_ZERO_STREAK,
+    dive_backoff, dive_backoff_status, dive_backoff_until, dive_history, lane_route,
+    route_note, size_text,  # noqa: F401
 )
 from loop_inbox import (  # noqa: E402
     InboxMixin, missing_ordered, order_prompt, order_settled, session_done, session_needs,
@@ -1222,8 +1223,7 @@ class Tick(InboxMixin, MergeMixin):
         today = _dt.datetime.fromtimestamp(self.d.clock()).date()
         history = dive_history(self.d.main_tree, self.d.git)
         if dive_backoff(history, today):
-            self.dive_backed_off = True
-            self.dive_backoff_until = dive_backoff_until(history)  # W48 EW-3
+            self.dive_backed_off, self.dive_backoff_until = True, dive_backoff_until(history)
             return None
         prompt = deep_dive_prompt(self.d.main_tree, date, self.cfg["max_new_plans_per_day"],
                                   plan_titles(self.d.main_tree))
@@ -1380,26 +1380,15 @@ class Tick(InboxMixin, MergeMixin):
         if extra.get("parked_warning"):
             self.step(extra["parked_warning"])
 
-    def status_handoff(self):
-        """W48 EW-6: the count of hand-off running claims the loop state
-        contradicts (tools/handoff_lint.py) beside the kit's status fields;
-        each mismatch is a tick log line."""
-        found = handoff_lint.mismatches(self.d.main_tree)
-        path = self.root / self.d.kit.STATUS_REL
-        doc = read_json(path, None)
-        if isinstance(doc, dict):
-            atomic_write(path, json.dumps(dict(doc, handoff_mismatches=len(found)), indent=1))
-        for line in found[:3]:
-            self.step(ascii_text(line, 160))
-
     def write(self, state, task, lines, started, reason=None):
         now = self.d.clock()
         try:
             kw = {"reason": reason} if reason else {}
             self.d.write_status(self.root, CODE, state, task, started, self.d.budget,
                                 task_eta_s=None, next_tick=now + self.cfg["tick_s"], **kw)
-            self.status_parked(now)
-            self.status_handoff()
+            self.status_parked(now)  # W48 EW-6: hand-off lint count + up to 3 lines
+            for line in handoff_lint.write_count(self.d.main_tree, self.root / self.d.kit.STATUS_REL)[:3]:
+                self.step(ascii_text(line, 160))
         except OSError:
             pass
         fire = fire_count(read_json(self.root / self.d.kit.PROGRESS_REL / f"{PROGRESS_TASK}.json"))
@@ -1460,15 +1449,9 @@ class Tick(InboxMixin, MergeMixin):
         why = self.blocked()
         state = {"halted": "halted", "backoff": "backoff", "runs cap": "limit",
                  "budget unreadable": "refused"}.get(why, "running" if in_flight else "idle")
-        task = f"{len(in_flight)} lanes" if in_flight else "Idle"
-        reason = None
-        if not in_flight and getattr(self, "dive_backed_off", False):
-            # W48 EW-3: say why the idle loop is not diving, and until when.
-            # The kit caps task at 24 chars: MM-DD there, the full date and
-            # the why in the kit's optional reason field (80 chars).
-            until = getattr(self, "dive_backoff_until", None) or "?"
-            task = f"dive backoff until {until[5:] or until}"
-            reason = f"{DIVE_ZERO_STREAK} plan-free dives in a row; weekly dive due {until}"
+        task, reason = (f"{len(in_flight)} lanes" if in_flight else "Idle"), None
+        if not in_flight and getattr(self, "dive_backed_off", False):  # W48 EW-3
+            task, reason = dive_backoff_status(getattr(self, "dive_backoff_until", None))
         return self.write(state, task, lines, started, reason=reason)
 
 
@@ -1526,21 +1509,6 @@ def tick(dry_run=False, no_push=False, deps=None):
 
 # ---------------------------------------------------------------- lane worker
 
-def size_text(root, rec):
-    """W48 EW-7: the text a lane build is sized by: a plan's doc, an order's
-    note (the part of its prompt after the NOTE marker), a hand-off item's
-    text; '' when none is on record (unsized keeps opus)."""
-    kind = route_kind(rec)
-    if kind == "plan":
-        return plan_doc(root, rec.get("id")) or ""
-    if kind == "order":
-        prompt = str(rec.get("prompt") or "")
-        return prompt.split("--- NOTE ", 1)[1] if "--- NOTE " in prompt else ""
-    if kind == "handoff":
-        return str(rec.get("text") or "")
-    return ""
-
-
 def lane_worker(iid, deps=None, run_lane=None):
     """The detached process for one dispatched item: one ew_lane.run_lane call."""
     d = deps or Deps()
@@ -1571,18 +1539,12 @@ def lane_worker(iid, deps=None, run_lane=None):
     extra = {"extra": DEEP_EXTRA} if rec.get("kind") == "deep-dive" else {}
     # plan 099: model / effort by item kind, recorded on the item
     route = route_kw(cfg["routes"], route_kind(rec), f"lane-{rec['lane']}", d.pick_effort)
-    # W48 EW-7: a small plan / order / hand-off builds on sonnet at medium
-    route, why = size_route(route, route_kind(rec), size_text(d.root, rec),
-                            rec.get("attempts", 1) > 1 or rec.get("rounds", 0) > 0,
-                            exists=lambda p: (Path(d.root) / p).exists())
-    rec["route"] = route
-    rec["route_why"] = why
+    route, why = lane_route(d.root, rec, route)  # W48 EW-7: small builds on sonnet
+    rec.update(route=route, route_why=why)
 
     def spawn(root, code, prompt, **kw):
         kw.update(extra, halt_file=halt)  # the kit refuses if HALT appears meanwhile
-        # W48 EW-7: the usage line's note names the model choice and why
-        kw["note"] = ascii_text(f"{kw.get('note') or 'lane'} {route['model']}/"
-                                f"{route['effort']} ({why})", 120)
+        kw["note"] = route_note(kw.get("note"), route, why)  # W48 EW-7: in the usage line
         if rec.get("kind") == "resolve":
             # plan 058: lanes have no git merge in their allow list, so the
             # worker starts the merge in the claimed (clean, main) worktree

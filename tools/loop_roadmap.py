@@ -10,7 +10,7 @@ from pathlib import Path
 
 from loop_base import (
     DEPENDS_RX, DEP_ID_RX, MAX_ATTEMPTS, ROADMAP_REL, ROW_RX, SKIP_TAGS, STOP,
-    ascii_text,
+    ascii_text, route_kind, size_route,
 )
 from loop_prompts import resolve_prompt
 
@@ -322,6 +322,43 @@ def dive_backoff_until(history, days=DIVE_BACKOFF_DAYS):
     import datetime as _dt
     last = _dt.datetime.strptime(history[-1][0], "%Y%m%d").date()
     return (last + _dt.timedelta(days=days)).isoformat()
+
+
+def dive_backoff_status(until):
+    """W48 EW-3: (task, reason) for inbox_status.json during a backoff. The kit
+    caps task at 24 chars: MM-DD there, the full date and the why in the kit's
+    optional reason field (80 chars)."""
+    until = until or "?"
+    return (f"dive backoff until {until[5:] or until}",
+            f"{DIVE_ZERO_STREAK} plan-free dives in a row; weekly dive due {until}")
+
+
+def size_text(root, rec):
+    """W48 EW-7: the text a lane build is sized by: a plan's doc, an order's
+    note (the part of its prompt after the NOTE marker), a hand-off item's
+    text; '' when none is on record (unsized keeps opus)."""
+    kind = route_kind(rec)
+    if kind == "plan":
+        return plan_doc(root, rec.get("id")) or ""
+    if kind == "order":
+        prompt = str(rec.get("prompt") or "")
+        return prompt.split("--- NOTE ", 1)[1] if "--- NOTE " in prompt else ""
+    if kind == "handoff":
+        return str(rec.get("text") or "")
+    return ""
+
+
+def lane_route(root, rec, route):
+    """W48 EW-7: (route, why) for one lane build, sized by size_text; a retry
+    (attempts > 1 or a refuted round) keeps the kind's route."""
+    return size_route(route, route_kind(rec), size_text(root, rec),
+                      rec.get("attempts", 1) > 1 or rec.get("rounds", 0) > 0,
+                      exists=lambda p: (Path(root) / p).exists())
+
+
+def route_note(note, route, why):
+    """W48 EW-7: the usage line's note naming the model choice and why."""
+    return ascii_text(f"{note or 'lane'} {route['model']}/{route['effort']} ({why})", 120)
 
 
 def dive_history(tree, git, limit=40):

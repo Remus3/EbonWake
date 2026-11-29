@@ -85,6 +85,21 @@ def mismatches(root, text=None):
     return lines
 
 
+def write_count(root, status_path):
+    """The loop tick's call: store `handoff_mismatches` beside the kit fields
+    of inbox_status.json (atomic; a missing or bad file is left alone) and
+    return the mismatch lines."""
+    found = mismatches(root)
+    status_path = Path(status_path)
+    doc = _read_json(status_path)
+    if doc is not None:
+        tmp = status_path.with_name(status_path.name + ".tmp")
+        tmp.write_text(json.dumps(dict(doc, handoff_mismatches=len(found)), indent=1),
+                       encoding="ascii", newline="\n")
+        tmp.replace(status_path)
+    return found
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default=str(ROOT))
