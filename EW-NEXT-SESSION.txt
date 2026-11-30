@@ -2,18 +2,19 @@ EW NEXT SESSION
 ---------------
 SESSION: 46
 
-Next action: row 171 (lane_samples.py status circular import). The loop
-dispatched it to lane build (lane-0) at 2026-11-08 16:49 (fire 3127,
-progress/lane-0.json running); do NOT run it by hand while the loop holds it.
-Read back its merge: `python tools/lane_samples.py status` as a script prints
-the one status line, rc 0, and row 171 is [x]. If the item lands in
-adjudicate / merge-conflict / gave-up, a session agent fixes it.
+Next action: none pinned; work the open ROADMAP rows and carried items below.
+NOTE (2026-11-29 dead-items sweep): row 171 closed: its loop item gave up
+(lost, rc 1) but the fix landed as 2217e0c (merge b5d4ffa), row 171 [x];
+read back `python tools/lane_samples.py status` rc 0, one line. Dead loop
+items 171, DD-20261108, DD-20261112, DD-20261113, N7416e2 stamped read via
+`ew_loop.py read` (deep-dives are per-day, superseded by research 0048-0055;
+N7416e2 done as plan 105 fa8e6f0, pytest.ini retention present). Dead count
+read back 0.
 
 Carried forward (not acted on yet):
 - NOTE: R106 check: lanes 0-1 now live under <sidecar>/EW/Worktree (2baf571).
-  The first lane run from the new path (lane-0, row 171, started 16:49) was
-  running at session 45 /done; confirm it finished and merged cleanly from
-  there (progress/lane-0.json done, loop_items state merged).
+  Later loop items (DD-20261114 onward) ran from the new path; lane-0
+  progress reads done.
 - NOTE: session 45 slips: the first gated pytest at /done hit 1 error
   (tests/test_zoneinfo.py::test_route_zones_xp, fleet_test_guard) because the
   16:49 loop tick wrote inbox_status.json / headless_budget.json mid-suite;
@@ -100,7 +101,7 @@ Carried forward (not acted on yet):
 - NOTE: session 32 (2026-10-14): two leftover claim files in
   ops/loop/control/claims/ (*.main.json of headless lane sessions, pids
   20120 / 24516, lane-0 plan 127 / 130 paths) read `dead` by
-  `fleet_claims.py list` (pids not running); released with the kit's
+  `fleet_claims.py list` (pids gone); released with the kit's
   `fleet_claims.py release --owner <id>`; read back: claims dir empty.
   Dead claim files are ephemeral (the kit's reap() deletes them too).
 - NOTE (operator order session 28, 2026-10-10): "remove operator manual
@@ -217,7 +218,7 @@ Carried forward (not acted on yet):
 
 Context: loop = \EbonwakeOps\LaneLoop PT15M IgnoreNew; read back session 45
 /done (2026-11-08 ~16:52): enabled, Ready, last run 16:49 rc 0, next 17:04,
-no HALT, fire 3127 dispatched row 171 to lane build. Kit v28 vendored:
+no HALT, fire 3127 sent row 171 to lane build (since closed). Kit v28 vendored:
 SIDECAR_DEFAULT present, lanes under the sidecar root, board LOCAL ONLY (no
 Artifact / ArtifactData). Outbound 2026-11-08: 1 of 12 (1640 ANSWER).
 FLEET_SIDECAR_ROOT unset and stays unset (MAIN ruling). Suite gate: 2 machine
@@ -249,9 +250,7 @@ success); R165, R166, R167 closed in 176e1fc with read-backs in ROADMAP rows
 (`session-done` x2, ONE batched retraction note 1755) stays closed. Older:
 docs/handoff-ledger.txt and git log.
 
-In flight: loop lane-0 (lane build) on row 171, progress/lane-0.json
-(started 16:49, eta ~8 m at /done). Nothing else; no lane lock held by this
-session.
+Lanes: none held by a session; the loop owns lane locks.
 
 Status: session 45 /done gates fresh 2026-11-08: gated pytest 4437 passed
 (87.1 s; first run 1 guard error from a tick, re-run green); gated node 852/852
