@@ -1,30 +1,55 @@
 EW NEXT SESSION
 ---------------
-SESSION: 46
+SESSION: 47
 
-Next action: none pinned; work the open ROADMAP rows and carried items below.
-NOTE (2026-11-29 dead-items sweep): row 171 closed: its loop item gave up
-(lost, rc 1) but the fix landed as 2217e0c (merge b5d4ffa), row 171 [x];
-read back `python tools/lane_samples.py status` rc 0, one line. Dead loop
-items 171, DD-20261108, DD-20261112, DD-20261113, N7416e2 stamped read via
-`ew_loop.py read` (deep-dives are per-day, superseded by research 0048-0055;
-N7416e2 done as plan 105 fa8e6f0, pytest.ini retention present). Dead count
-read back 0.
+Next action: none pinned; the loop owns ROADMAP row 177 (low priority, open).
+Work the carried items below.
+
+Session 46 records:
+- NOTE: row 171 closed: loop item stamped read; the fix had already landed in
+  2217e0c / b5d4ffa; read back `python tools/lane_samples.py status` rc 0.
+- NOTE: dead loop items 171, DD-20261108, DD-20261112, DD-20261113, N7416e2
+  stamped read via `ew_loop.py read` (deep-dives superseded by research
+  0048-0055; N7416e2 done as plan 105 fa8e6f0). Read back dead_items (0, 0),
+  handoff_mismatches 0. Commit 4769a0c.
+- NOTE: the loop checklist (progress/loop.json, `ew_loop.py checklist`, tick
+  21:49 2026-11-29) still lists 171, DD-20261108, DD-20261113 as gave-up rows
+  although they read dead 0. Display only; if it persists past the next ticks,
+  file a row to drop read-stamped items from the checklist.
+- NOTE: MAIN FIX N19c528 (mf4 agent pins) DONE in 5b521ae: adjudicator pinned
+  opus/medium, verifier sonnet/medium per D5; tests/test_agent_pins.py. Also
+  closes N3cf894 item 5. ANSWER
+  moon_sync_outbox/2026-11-29-2046-from-EW-ANSWER-re-2026-11-27-1610-from-MAIN-FIX-to-EW-mf4-agent-pins-ONE-ANSWER.md,
+  HOP 2, reached 1/1. Outbound 2026-11-29: 4 of 12.
+- NOTE: suite flake test_route_zones_xp root cause: the loop tick wrote
+  control files mid-suite (loop_inbox_watch.json, then the merge.lock /
+  loop.lock dirs). Fixed in 1ca2c6d + a052e19: TICK_OWNED in
+  tests/ew_live_state.py passed as conftest extra_ignore, coverage test in
+  tests/test_live_state_guard.py. Adjudicator ruling: ignore the tick's own
+  moon_sync_outbox/*-from-EW-* too. A gated suite crossing the 21:49 tick read
+  rc 0. Known gap filed as ROADMAP row 177 (ew_lane.py, lane_samples.py,
+  eta.py have no *_REL constants).
+- NOTE: RETRACTED session 45's note blaming inbox_status.json /
+  headless_budget.json for the flake; the cause was the tick-owned files above.
+- NOTE: 1ca2c6d was pushed by the loop's push worker after its own gate passed
+  (gate_verdicts green, 21:23). Not a gate bypass.
+- NOTE: GitHub printed a bypass notice for required check fleet-identity-guard
+  on the 5b521ae push. Read back `gh run list`: fleet-identity-guard
+  46342900034 on 5b521ae success (also on 1ca2c6d 46346754345 and a052e19
+  46349712658 success). Nothing to fix; the notice is the admin-bypass banner.
+- NOTE: session 46 reap applied: 0 removed, 2 kept, 0 listed (base main);
+  lane-0 and lane-1 kept.
+- NOTE: session 46 board render: ops/status_board.json has no "opt_in": true,
+  so render is a silent no-op (FLEET-COMMON 18); not run.
 
 Carried forward (not acted on yet):
 - NOTE: R106 check: lanes 0-1 now live under <sidecar>/EW/Worktree (2baf571).
   Later loop items (DD-20261114 onward) ran from the new path; lane-0
   progress reads done.
-- NOTE: session 45 slips: the first gated pytest at /done hit 1 error
-  (tests/test_zoneinfo.py::test_route_zones_xp, fleet_test_guard) because the
-  16:49 loop tick wrote inbox_status.json / headless_budget.json mid-suite;
-  re-run green (4437 passed). The EW server was found down at /done (no
-  listener on 8940) and restarted with launch.py --server-only (pid 33540,
-  health ok true). Cause not investigated; if it is down again, look.
-- NOTE: session 45 reap applied: 0 removed, 2 kept, 0 listed (base main);
-  lane-0 and lane-1 kept.
-- NOTE: session 45 board rendered locally with --final after this file was
-  read back (see git log / board status.json if in doubt).
+- NOTE: session 45: the EW server was found down at /done (no listener on
+  8940) and restarted with launch.py --server-only (pid 33540). Cause not
+  investigated; if it is down again, look. Session 46 /done read
+  /api/health ok true.
 - NOTE: session 44 deviation, no adjudicator ruling: batched note
   2026-11-01-1755-from-EW-ANSWER-to-MAIN-batched-2-answers.md skipped the normal
   `session-done` + tick answer path. Why: `answer_context` with no recorded
@@ -33,15 +58,12 @@ Carried forward (not acted on yet):
   learns a settled order with no recorded outcomes.
 - NOTE: session 44 harmless slips: `eta.py record loop-tick 1` left one
   estimated loop-tick row (1.0 s) in timings.jsonl; left in place, the median of
-  5 absorbs it. An empty stray temp file outside the repo was removed at /done
-  by direct unlink (0 bytes, nothing consumes it).
+  5 absorbs it.
 - NOTE: 2045 ORDER (N6e995b) wall time: no clean isolated before/after exists
   (session 43 gated suite 211.4 s incl. slot wait; earlier 1597.5 / 360 /
   179.6 s). Measure a clean before/after ONLY if MAIN asks for it.
-- NOTE: plan 163 (lane allow-list gap) built by the loop in lane-0
-  (094d047) and merged by the loop as 0559c17 at 23:49; pushed with the
-  session 43 /done. Watch that the next dependency-bump lane item can run
-  npm / gh in its lane.
+- NOTE: plan 163 (lane allow-list gap) merged by the loop as 0559c17. Watch
+  that the next dependency-bump lane item can run npm / gh in its lane.
 - NOTE: tick 1708 (session 41 /done): "inbox: delivered 18 new" - check
   that the tick is triaging them (inbox_status.json, inbox_seen.jsonl);
   the newest seen line was 2026-10-19 07:34 before session 41.
@@ -52,15 +74,10 @@ Carried forward (not acted on yet):
   stale leftover, not live work; safe to ignore or archive.
 - NOTE: ROADMAP row 161 (loop inbox: .png attachment is part of its
   note; all-BLOCKED order lanes route to the session, no blank TERMINAL
-  ANSWER) merged by the loop as 1ea56d5 during session 39 /done (tests
-  tests/test_loop_inbox_p161.py, refute 0/3 PASS); pushed with the
-  hand-off. Watch the next attachment-carrying MAIN order.
-- NOTE: 2026-10-18 MAIN ORDER N1af105 step 5 read-back PASS (operator
-  confirmed at logon): no dashboard window showed at logon; the dashboard
-  loads when the operator chooses it from the tray/hotkey; the tray icon is
-  present while the dashboard is open and while it is minimized. Steps 1-4
-  done (step 4 = logon task reinstalled with --hidden in session 31,
-  82f9146). N1af105 complete.
+  ANSWER) merged by the loop as 1ea56d5. Watch the next attachment-carrying
+  MAIN order.
+- NOTE: 2026-10-18 MAIN ORDER N1af105 complete (step 5 read-back PASS,
+  operator confirmed at logon; steps 1-4 done, 82f9146).
 - OPERATOR: asked session 37, awaiting answer (one batched ask, nothing
   blocks on it; do not re-send): QA plans 009-073 in
   the dashboard / overlay (per-plan detail in docs/handoff-ledger.txt;
@@ -85,30 +102,20 @@ Carried forward (not acted on yet):
 - NOTE: subagent_first.mode = deny is LIVE (session 29): the main thread is
   hook-blocked from direct Bash / Read / Edit / Write / Grep / Glob calls;
   dispatch every tool call to a sub-agent.
-- NOTE: loop item Hf9ac4b (old CHECK bullet) was dispatched 20:04
-  2026-10-09 AFTER it was done by hand; lane-2 finished 20:07. If it
-  leaves a branch or keep ref, discard it (main already has the seen
-  marks) - do not merge a duplicate. H08c2ec merged as e89abd5, a
-  docs-only no-op (deviation 7 note in docs/plans/105) - done.
-- NOTE: loop_items/N7416e2.json reads state `failed`; FIX N7416e2 was
-  done by hand (plan 105, fa8e6f0, ANSWER 2025). Not a live failure.
+- NOTE: loop item Hf9ac4b (old CHECK bullet) was done by hand before the
+  loop picked it up; if it leaves a branch or keep ref, discard it (main
+  already has the seen marks) - do not merge a duplicate. H08c2ec merged as
+  e89abd5, a docs-only no-op - done.
 - NOTE: 2 older EW pytest temp leftovers (pytest-554, pytest-2082) are left
   for MAIN's sweep (ANSWER 2025 said so); not EW's to delete.
-- NOTE: session 25 (2026-10-10): a system hang interrupted no work. A
-  stale 0-byte .git/index.lock (08:21 loop tick, no git process) was
-  cleared via kit fleet_gitlock.clear_index_lock and read back gone
-  (gitlock.jsonl index-lock-removed).
-- NOTE: session 32 (2026-10-14): two leftover claim files in
-  ops/loop/control/claims/ (*.main.json of headless lane sessions, pids
-  20120 / 24516, lane-0 plan 127 / 130 paths) read `dead` by
-  `fleet_claims.py list` (pids gone); released with the kit's
-  `fleet_claims.py release --owner <id>`; read back: claims dir empty.
-  Dead claim files are ephemeral (the kit's reap() deletes them too).
+- NOTE: session 25 (2026-10-10): a stale 0-byte .git/index.lock was cleared
+  via kit fleet_gitlock.clear_index_lock and read back gone.
+- NOTE: dead claim files in ops/loop/control/claims/ are ephemeral (the
+  kit's reap() deletes them; `fleet_claims.py release --owner <id>` by hand).
 - NOTE (operator order session 28, 2026-10-10): "remove operator manual
   input as much as possible in everything". Keep pushing zero-touch:
-  wave 1 = plans 108-116 and wave 2 = rows 117-120 all merged by the loop;
-  follow-on plans (127 scheduler OCR, ...) come from the 120 survey and
-  the deep-dives. The loop builds them.
+  follow-on plans come from the 120 survey and the deep-dives. The loop
+  builds them.
 - NOTE: closed records live in docs/handoff-ledger.txt (row 104); move a
   bullet there once it is only history.
 - NOTE: run the node suite through the gate as
@@ -207,24 +214,23 @@ Carried forward (not acted on yet):
   session_done mark OR a kit seen-ledger line (order_settled() in
   tools/loop_inbox.py, d08b64d, session 30); lane-order sibling too.
 - NOTE: session 33 (2026-10-15) gaps: N301812 part b (Conventional
-  Commits subjects) TDD red run was not recorded; after 773ee40 only
-  tests/test_events.py was re-run by hand - the /done gate (full gated
-  pytest + node 782/0) covers it.
+  Commits subjects) TDD red run was not recorded; the /done gates since
+  cover it.
 - NOTE: SS->MAIN ANSWER 2026-10-15-1941 sits in EW's inbox; ANSWER class,
   no reply (not EW's).
 - NOTE: N301812 outsider read left one borderline line,
   docs/research/0014 line 19 (ProgramData kit path); the vendored kit uses
   the same name, so it stays.
 
-Context: loop = \EbonwakeOps\LaneLoop PT15M IgnoreNew; read back session 45
-/done (2026-11-08 ~16:52): enabled, Ready, last run 16:49 rc 0, next 17:04,
-no HALT, fire 3127 sent row 171 to lane build (since closed). Kit v28 vendored:
-SIDECAR_DEFAULT present, lanes under the sidecar root, board LOCAL ONLY (no
-Artifact / ArtifactData). Outbound 2026-11-08: 1 of 12 (1640 ANSWER).
-FLEET_SIDECAR_ROOT unset and stays unset (MAIN ruling). Suite gate: 2 machine
-slots. A loop tick, a note write or a loop_items edit during a whole suite
-trips fleet_test_guard (sessions 43 and 45) - write control files only after
-the suite; re-run on a guard error. Memory is tight; run suites sequentially.
+Context: loop = \EbonwakeOps\LaneLoop PT15M IgnoreNew; read back session 46
+/done (2026-11-29 ~21:55): enabled, Ready, last run 21:49 rc 0, next 22:04,
+no HALT; tick state idle, inbox nothing-new, deep-dive backed off to weekly.
+Kit v33 vendored. Lanes under the sidecar root, board LOCAL ONLY (no
+Artifact / ArtifactData; EW not opted in). FLEET_SIDECAR_ROOT unset and stays
+unset (MAIN ruling). Suite gate: 2 machine slots. Tick-owned control files are
+now ignored by the suite guard (TICK_OWNED); a note write or loop_items edit
+by a session during a whole suite can still trip fleet_test_guard - write
+control files only after the suite. Memory is tight; run suites sequentially.
 State: ops/loop/control/ loop_items/*.json, progress/loop.json,
 progress/lane-<i>.json, inbox_status.json, inbox_seen.jsonl, delivery.jsonl.
 Merge-stuck items are fixed by a session agent (merge refs/ew/keep/<id> onto
@@ -235,29 +241,26 @@ stdin; run it with stdin from /dev/null. Bot PR rule + tools/bot_pr_check.py:
 CLAUDE.md "Bot PRs". ci.yml paths-ignore holds this file, docs/** and **/*.md,
 so a hand-off-only push fires no ci run.
 
-Acceptance: row 171 [x] with a subprocess test and `python
-tools/lane_samples.py status` rc 0; the first lane run from the sidecar
-worktree path finished and merged; loop idle or merging cleanly; nothing in
-adjudicate / merge-conflict / gave-up / failed-dirty.
+Acceptance: ROADMAP row 177 [x] with the coverage test enumerating the three
+tools' control paths; loop idle or merging cleanly; nothing in adjudicate /
+merge-conflict / gave-up / failed-dirty (dead_items 0, handoff_mismatches 0).
 
-Do NOT redo: session 45: R106 (2baf571, lanes 0-1 under <sidecar>/EW/Worktree,
-row 106 [x]); A2cfb1c ANSWER
-2026-11-08-1640-from-EW-ANSWER-re-2026-10-25-1950-...-ONE-ANSWER.md reached
-1/1, outbound 1/12; P164 test holds the real ORDER 2215 bytes and handled()
-accepts header-matched answers (false-BLOCKED fix) in 10878b0 (CI 42531387649
-success); R165, R166, R167 closed in 176e1fc with read-backs in ROADMAP rows
-165-167 and the Nd11eb1 section; row 171 filed. Session 44 inbox
-(`session-done` x2, ONE batched retraction note 1755) stays closed. Older:
-docs/handoff-ledger.txt and git log.
+Do NOT redo: session 46: row 171 closed; 5 dead items stamped read (4769a0c);
+MAIN FIX N19c528 agent pins (5b521ae) + ANSWER 2046 reached 1/1; suite flake
+fix (1ca2c6d, a052e19); fleet-identity-guard green on 5b521ae. Session 45:
+R106 (2baf571), A2cfb1c ANSWER 1640, P164 (10878b0), R165-R167 (176e1fc).
+Older: docs/handoff-ledger.txt and git log.
 
-Lanes: none held by a session; the loop owns lane locks.
+Lanes: none held by a session; the loop owns lane locks (both lane worktrees
+kept by reap).
 
-Status: session 45 /done gates fresh 2026-11-08: gated pytest 4437 passed
-(87.1 s; first run 1 guard error from a tick, re-run green); gated node 852/852
-rc 0; leak sweep ARMED (19). Nothing to commit before this hand-off; tree clean
-at 176e1fc = origin/main. CI: ci 42531387649 and codeql 42531387726 on 10878b0
-success; 176e1fc is docs / hand-off only (paths-ignored). Server /api/health ok
-true after restart (pid 33540). Session jsonl 0.7 MB, under 10 MB.
-  Spend 7d to 2026-11-08: $10.78 total; build $5.50, data $3.14, review $0.90, inbox $0.00, triage $0.00, other $1.24; 0 unpriced runs
+Status: session 46 /done gates fresh 2026-11-29: gated pytest 4626 passed
+(112.4 s) rc 0; gated node 863/863 rc 0; leak sweep --tree ARMED (19). Session
+code commits 4769a0c..a052e19 already on origin/main (pushed in-session / by
+the loop push worker); this /done commits only ROADMAP row 177 + this file.
+CI on a052e19: ci 46349712638, codeql 46349712814, fleet-identity-guard
+46349712658 all success. Server /api/health ok true. Session jsonl 1.3 MB,
+under 10 MB.
+  Spend 7d to 2026-11-29: $20.11 total; build $9.78, data $0.38, review $1.61, inbox $0.00, triage $0.00, other $8.33; 0 unpriced runs
 
 Start with: read this file, then CLAUDE.md, docs/plans/ROADMAP.md, git log -10.
