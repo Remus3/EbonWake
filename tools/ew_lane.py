@@ -57,6 +57,14 @@ CODE_EXTRA = ("--permission-mode", "acceptEdits", "--allowedTools",
 sys.path.insert(0, str(ROOT / "tools"))
 import eta  # noqa: E402
 
+# Plan 177: every live control path a lane run writes, named so the suite
+# guard's coverage test (tests/test_live_state_guard.py) enumerates them. The
+# kit writes the progress file (write_progress) and the lane lock (run_lane);
+# eta.record appends the timing row. Declarative only: the writers own the path.
+PROGRESS_REL = Path("ops/loop/control/progress")
+LANES_REL = Path("ops/loop/control/lanes")
+TIMINGS_REL = eta.TIMINGS_REL
+
 # lane_samples is imported at call time (run_lane), never here: lane_samples ->
 # loop_base -> ew_lane -> lane_samples is a cycle that crashed
 # `python tools/lane_samples.py status` (row 171, plan 172 smoke test).

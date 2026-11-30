@@ -172,7 +172,7 @@ batch = one push. Spec: `docs/design/0001-ebonwake-spec.md`. History:
 | 174 | Patch newer than verified: flag data rows when a newer official patch exists (suggest-only digest line) | [x] done 2026-11-11 (loop; refute 0/3 PASS) |
 | 175 | DX12 renderer compatibility probe: overlay visibility test pattern and screenshot format-change flag | [x] done 2026-11-14 (loop; refute 0/3 PASS) |
 | 176 | DST transition windows: boss times and reset display shift for the three days around a clock change | [x] done 2026-11-24 (loop; refute 0/3 PASS) |
-| 177 | Suite-guard coverage gap (session 46, low priority): tools/ew_lane.py, tools/lane_samples.py and tools/eta.py write live control paths without `*_REL` constants, so the TICK_OWNED coverage test (tests/test_live_state_guard.py, tests/ew_live_state.py) cannot see a new path written there. Acceptance: every control path those three tools write is a named `*_REL` constant and the coverage test enumerates them (a new unnamed write fails it) | [ ] open |
+| 177 | Suite-guard coverage gap (session 46, low priority): tools/ew_lane.py, tools/lane_samples.py and tools/eta.py write live control paths without `*_REL` constants, so the TICK_OWNED coverage test (tests/test_live_state_guard.py, tests/ew_live_state.py) cannot see a new path written there. Acceptance: every control path those three tools write is a named `*_REL` constant and the coverage test enumerates them (a new unnamed write fails it) | [x] done 2026-11-29 (loop; refute 0/3 PASS) |
 
 Ranking rationale per deep dive / audit and the closed channel-order
 sections: `docs/plans/ROADMAP-history.md` (moved verbatim 2026-10-09, plan

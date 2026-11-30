@@ -183,3 +183,104 @@ def test_a_lock_dir_ignore_does_not_bleed_into_neighbours(tmp_path):
     _touch(root / "ops/loop/control/.merge.json")
     assert "touched live tree state" in g.verdict(
         *g.compare(before, g.snapshot(root, g.WATCH, IGNORE)))
+
+
+# Plan 177: tools/ew_lane.py, tools/lane_samples.py and tools/eta.py write
+# live control paths too (lane progress, the ETA log). Every control path they
+# write must be a named *_REL constant, so the sweep below sees it; a control
+# path literal outside a *_REL assignment fails the source scan.
+import ast  # noqa: E402
+
+import eta  # noqa: E402
+import ew_lane  # noqa: E402
+import lane_samples  # noqa: E402
+
+LANE_TOOL_MODULES = (ew_lane, lane_samples, eta)
+LANE_TOOL_WRITES = {  # what each tool writes under a watched root, by name
+    "eta.TIMINGS_REL": Path("ops/loop/control/timings.jsonl"),
+    "ew_lane.TIMINGS_REL": Path("ops/loop/control/timings.jsonl"),
+    "ew_lane.PROGRESS_REL": Path("ops/loop/control/progress"),
+    "ew_lane.LANES_REL": Path("ops/loop/control/lanes"),
+}
+_CONTROL_PARTS = ("ops/loop", "loop/control", "moon_sync_")
+_CONTROL_WORDS = ("control", "moon_sync_inbox", "moon_sync_outbox")
+
+
+def _watched_constants(mods):
+    out = {}
+    for mod in mods:
+        for name, val in vars(mod).items():
+            rel = _as_rel(val) if name.endswith("_REL") else None
+            if rel is None:
+                continue
+            pos = rel.as_posix()
+            if any(pos == w or pos.startswith(w + "/") for w in g.WATCH):
+                out.setdefault(pos, f"{mod.__name__}.{name}")
+    return out
+
+
+def test_every_lane_tool_write_is_a_named_rel_constant():
+    found = _watched_constants(LANE_TOOL_MODULES)
+    for name, rel in LANE_TOOL_WRITES.items():
+        mod, attr = name.split(".")
+        assert Path(getattr(sys.modules[mod], attr)) == rel, name
+        assert rel.as_posix() in found, name
+
+
+def test_eta_log_is_built_from_its_rel_constant():
+    assert eta.LOG == eta.ROOT / eta.TIMINGS_REL
+
+
+def test_lane_samples_writes_nothing_in_the_tree(tmp_path):
+    # its sidecar sits outside the checkout; an in-tree sidecar is refused
+    assert lane_samples.begin(tmp_path, sidecar=tmp_path / "ops" / "loop") is None
+    assert not (tmp_path / "ops").exists()
+
+
+def _unnamed_control_literals(path):
+    """String constants naming a live control path outside a *_REL assignment
+    (docstrings and comments excluded): (line, value) pairs."""
+    tree = ast.parse(path.read_text(encoding="ascii"))
+    allowed = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and all(
+                isinstance(t, ast.Name) and t.id.endswith("_REL") for t in node.targets):
+            allowed.update(id(n) for n in ast.walk(node.value))
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                allowed.add(id(first.value))
+    bad = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                and id(node) not in allowed:
+            s = node.value.replace("\\", "/")
+            if any(p in s for p in _CONTROL_PARTS) or s in _CONTROL_WORDS:
+                bad.append((node.lineno, node.value))
+    return bad
+
+
+@pytest.mark.parametrize("mod", LANE_TOOL_MODULES, ids=lambda m: m.__name__)
+def test_no_unnamed_control_path_in_lane_tools(mod):
+    bad = _unnamed_control_literals(Path(mod.__file__))
+    assert bad == [], f"{mod.__name__}: name these control paths as *_REL constants: {bad}"
+
+
+def test_the_source_scan_catches_an_unnamed_write(tmp_path):
+    src = tmp_path / "p177_probe.py"
+    src.write_text('"""doc: ops/loop/control/x.json"""\n'
+                   'X_REL = Path("ops/loop/control/a.json")\n'
+                   'LOG = ROOT / "ops" / "loop" / "control" / "b.json"\n'
+                   'OUT = "moon_sync_outbox/n.md"\n',
+                   encoding="ascii", newline="\n")
+    assert sorted({n for n, _ in _unnamed_control_literals(src)}) == [3, 4]
+
+
+@pytest.mark.parametrize("rel,name", sorted(_watched_constants(LANE_TOOL_MODULES).items()))
+def test_every_lane_tool_path_constant_is_ignored(tmp_path, rel, name):
+    root = _tree(tmp_path, [])
+    before = g.snapshot(root, g.WATCH, IGNORE)
+    for p in _probes(rel, name):
+        _touch(root / p)
+    msg = g.verdict(*g.compare(before, g.snapshot(root, g.WATCH, IGNORE)))
+    assert msg == "", f"{name} ({rel}) is lane-written but watched: add it to TICK_OWNED"
