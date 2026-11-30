@@ -417,12 +417,12 @@ As-built deviations (order Nb86f88):
 
 ## Order N19c528 - blocked items
 
-MAIN FIX 2026-11-27-1610 to EW (MF-4 agent model/effort pins, 2 files). ONE ANSWER (HOP: 1), written by the loop after merge.
+MAIN FIX 2026-11-27-1610 to EW (MF-4 agent model/effort pins, 2 files). Lane run 2026-11-27 had every item BLOCKED (no .claude/ write); an interactive EW session did them 2026-11-29. ONE ANSWER (HOP: 2) sent by that session.
 
-- (1) .claude/agents/adjudicator.md add `model: opus` + `effort: medium` frontmatter: BLOCKED - write to .claude/agents/ was denied (permission not granted) for this lane run; an interactive session or a lane with .claude write access adds the two lines after the `tools:` line.
-- (1) .claude/agents/verifier.md add `model: sonnet` + `effort: medium` frontmatter: BLOCKED - same reason as above.
-- (1) read back `python ops/fleet_kit/fleet_headless.py agents --root .` (zero `warn MF-4` lines): BLOCKED - running python was denied in this lane run; run it after the two edits land.
-- Progress file ops/loop/control/progress/N19c528.json: BLOCKED - not written; this lane's python and out-of-worktree writes were denied.
+- (1) .claude/agents/adjudicator.md add `model: opus` + `effort: medium` frontmatter: DONE (interactive session 2026-11-29; ruling D5: adjudicating agent = opus at medium or higher).
+- (1) .claude/agents/verifier.md add `model: sonnet` + `effort: medium` frontmatter: DONE (interactive session 2026-11-29; read-only verifier = sonnet at low or medium).
+- (1) read back `python ops/fleet_kit/fleet_headless.py agents --root .`: DONE - reads `MF-4: every agent file pins model and effort` (zero `warn MF-4` lines); pinned by tests/test_agent_pins.py.
+- Progress file: DONE - ops/loop/control/progress/ew-mf4.json (session agent).
 
 ## Order N166ee3 - blocked items
 

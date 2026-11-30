@@ -2,6 +2,8 @@
 name: verifier
 description: Ground-truth verification subagent. Re-runs the gates from a clean state, confirms cited files exist, and cross-checks an implementing agent's claims (test counts, green CI, file existence, ToS floor) against what actually happened. Read-only - it reports a verdict, it never edits. One call = one refute round; rounds are capped at 3 per item.
 tools: Bash, Read, Grep, Glob
+model: sonnet
+effort: medium
 ---
 
 # Verifier - independent ground-truth re-check

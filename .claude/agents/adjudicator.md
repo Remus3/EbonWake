@@ -2,6 +2,8 @@
 name: adjudicator
 description: Rules on any blocked decision (design choice, scope, tool grant, conflicting reviews, refute round 3 reached) so work never waits on the operator. Returns ONE recommended choice that the orchestrator executes immediately, plus the record line for the commit or ADR. Read-only.
 tools: Read, Grep, Glob, Bash
+model: opus
+effort: medium
 ---
 
 # Adjudicator
