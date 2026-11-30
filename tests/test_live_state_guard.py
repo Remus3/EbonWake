@@ -39,6 +39,7 @@ TICK_WRITES = [
 
 
 def _tree(tmp_path, rels):
+    (tmp_path / "ops").mkdir(parents=True, exist_ok=True)
     for rel in rels:
         p = tmp_path / rel
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -87,3 +88,98 @@ def test_the_guard_still_catches_every_other_live_write(tmp_path, rel):
 def test_conftest_installs_the_guard_with_the_tick_owned_ignores():
     src = (ROOT / "tests" / "conftest.py").read_text(encoding="ascii")
     assert "extra_ignore=ew_live_state.TICK_OWNED" in src
+
+
+# zoneflake2: gated run 3 still failed at the :19 tick on
+# ops/loop/control/merge.lock/pid - the kit watch_lock (fleet_watch) is a
+# DIRECTORY holding a pid file, built as .<name>.new.<hex>/ and renamed aside as
+# .<name>.stale.<hex>/ on takeover, so the kit's "*.lock" glob never matches
+# it. Every *_REL path constant of the tick's modules that sits under a watched
+# root must be ignored unless it is listed here as read-only or must-watch.
+import fleet_watch  # noqa: E402
+import ew_loop  # noqa: E402
+import handoff_lint  # noqa: E402
+import loop_inbox  # noqa: E402
+import loop_merge  # noqa: E402
+import loop_roadmap  # noqa: E402
+import usage_ledger  # noqa: E402
+
+TICK_MODULES = (loop_base, loop_inbox, loop_merge, loop_roadmap, ew_loop, ledger_rotate,
+                usage_ledger, handoff_lint)
+NOT_TICK_OWNED = {
+    Path(loop_base.HALT_REL).as_posix(): "declared stop sentinel: stays watched",
+    Path(loop_base.CONTROL_REL).as_posix(): "the watched root itself",
+    Path(loop_base.INBOX_REL).as_posix(): "inflow root: the tick only reads it",
+    Path(loop_base.OUTBOX_REL).as_posix(): "root: only the tick's own notes (tested above)",
+}
+
+
+def _as_rel(v):
+    if isinstance(v, tuple) and v and all(isinstance(x, str) for x in v):
+        return Path(*v)
+    return Path(v) if isinstance(v, (str, Path)) else None
+
+
+def _watched_tick_constants():
+    out = {}
+    for mod in TICK_MODULES:
+        for name, val in vars(mod).items():
+            rel = _as_rel(val) if name.endswith("_REL") else None
+            if rel is None:
+                continue
+            pos = rel.as_posix()
+            if any(pos == w or pos.startswith(w + "/") for w in g.WATCH):
+                out.setdefault(pos, f"{mod.__name__}.{name}")
+    return out
+
+
+def _probes(rel, name):
+    """The files the tick can leave at `rel`: a watch lock is a pid dir plus
+    the kit's new / stale side dirs; a suffix-less constant is a directory."""
+    rel = Path(rel)
+    if "LOCK" in name.rsplit(".", 1)[-1]:
+        return [rel / "pid", rel.parent / f".{rel.name}.new.0f0f/pid",
+                rel.parent / f".{rel.name}.stale.0f0f/pid"]
+    if not rel.suffix:
+        return [rel / "N0new01.json"]
+    return [rel]
+
+
+def test_the_sweep_sees_the_lock_constants():
+    found = _watched_tick_constants()
+    for rel in (loop_base.LOCK_REL, loop_base.MERGE_LOCK_REL, loop_base.ITEMS_REL):
+        assert Path(rel).as_posix() in found
+
+
+@pytest.mark.parametrize("rel,name", sorted(
+    (r, n) for r, n in _watched_tick_constants().items() if r not in NOT_TICK_OWNED))
+def test_every_watched_tick_path_constant_is_ignored(tmp_path, rel, name):
+    root = _tree(tmp_path, [])
+    before = g.snapshot(root, g.WATCH, IGNORE)
+    for p in _probes(rel, name):
+        _touch(root / p)
+    msg = g.verdict(*g.compare(before, g.snapshot(root, g.WATCH, IGNORE)))
+    assert msg == "", f"{name} ({rel}) is tick-written but watched: add it to TICK_OWNED"
+
+
+@pytest.mark.parametrize("rel", [loop_base.MERGE_LOCK_REL, loop_base.LOCK_REL],
+                         ids=lambda r: Path(r).name)
+def test_a_held_or_released_watch_lock_is_not_a_failure(tmp_path, rel):
+    root = _tree(tmp_path, TICK_WRITES)
+    before = g.snapshot(root, g.WATCH, IGNORE)
+    with fleet_watch.watch_lock(root / rel):
+        assert (root / rel / "pid").is_file()
+        assert g.verdict(*g.compare(before, g.snapshot(root, g.WATCH, IGNORE))) == ""
+    held = g.snapshot(root, g.WATCH, IGNORE)
+    with fleet_watch.watch_lock(root / rel):
+        pass
+    assert g.verdict(*g.compare(held, g.snapshot(root, g.WATCH, IGNORE))) == ""
+
+
+def test_a_lock_dir_ignore_does_not_bleed_into_neighbours(tmp_path):
+    root = _tree(tmp_path, TICK_WRITES)
+    before = g.snapshot(root, g.WATCH, IGNORE)
+    _touch(root / "ops/loop/control/merge.lockfile.json")
+    _touch(root / "ops/loop/control/.merge.json")
+    assert "touched live tree state" in g.verdict(
+        *g.compare(before, g.snapshot(root, g.WATCH, IGNORE)))

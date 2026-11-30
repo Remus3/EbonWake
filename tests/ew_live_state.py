@@ -29,6 +29,14 @@ def _rel(p):
     return Path(p).as_posix()
 
 
+def _watch_lock(p):
+    """zoneflake2: a kit fleet_watch.watch_lock is a DIRECTORY holding a pid
+    file, built as .<name>.new.<hex>/ and renamed aside as .<name>.stale.<hex>/
+    on a takeover, so the kit's "*.lock" glob never matches its files."""
+    p = Path(p)
+    return (_rel(p) + "/*", _rel(p.parent / f".{p.name}.") + "*")
+
+
 TICK_OWNED = (
     _rel(loop_base.WATCH_REL),                         # every tick
     _rel(loop_base.ORDERS_REL),
@@ -39,4 +47,6 @@ TICK_OWNED = (
     _rel(loop_base.ITEMS_REL) + "/*",
     _rel(loop_base.CONTROL_REL / ledger_rotate.MARKER),
     _rel(loop_base.OUTBOX_REL) + "/*-from-" + loop_base.CODE + "-*",
+    *_watch_lock(loop_base.LOCK_REL),                  # the tick itself
+    *_watch_lock(loop_base.MERGE_LOCK_REL),            # review / merge / push workers
 )
