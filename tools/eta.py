@@ -22,7 +22,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOG = ROOT / "ops" / "loop" / "control" / "timings.jsonl"
+# plan 177: the one live control path this tool writes, named so the suite
+# guard's coverage test (tests/test_live_state_guard.py) enumerates it
+TIMINGS_REL = Path("ops/loop/control/timings.jsonl")
+LOG = ROOT / TIMINGS_REL
 WINDOW = 5
 DEFAULT_S = 60.0
 # Session 29 measured medians (seconds) of OK runs: lane-<lane>-code from this
