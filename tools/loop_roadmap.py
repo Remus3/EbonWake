@@ -259,6 +259,47 @@ def data_items(main):
     return out
 
 
+PATCH_FLAG_REL = ("ops", "runtime", "patch_flag.json")
+INFO_STALE_SESSIONS = 3  # W49-1: older info-only notes are not listed
+_SESSION_REF_RX = re.compile(r"\bsessions?\s+(\d+)", re.I)
+_ROW_KEY_RX = re.compile(r"^[A-Za-z0-9_./#-]{1,80}$")
+
+
+def info_stale(text, cur):
+    """W49-1: True when an info-only hand-off note names a session more than
+    INFO_STALE_SESSIONS before the current one (the newest session named
+    counts; a note naming none is never stale)."""
+    refs = [int(n) for n in _SESSION_REF_RX.findall(text or "")]
+    return bool(cur and refs and cur - max(refs) > INFO_STALE_SESSIONS)
+
+
+def patch_items(main):
+    """W49-2: at most one lane-data item per patch date. The server writes
+    ops/runtime/patch_flag.json (plan 174 digest: {"patch": {"date"}, "rows":
+    [key]}) when a patch is newer than the verified data; the item id is a
+    plan 085 data id (D + hash of the date), so it routes `data`, is stable
+    across ticks and, once merged, is never queued again for that date."""
+    try:
+        doc = json.loads(Path(main).joinpath(*PATCH_FLAG_REL).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(doc, dict):
+        return []
+    patch = doc.get("patch")
+    date = patch.get("date") if isinstance(patch, dict) else None
+    rows = doc.get("rows") if isinstance(doc.get("rows"), list) else []
+    rows = sorted({r for r in rows if isinstance(r, str) and _ROW_KEY_RX.match(r)})
+    if not (isinstance(date, str) and re.match(r"^\d{4}-\d{2}-\d{2}$", date) and rows):
+        return []
+    shown = ", ".join(rows[:12]) + (f" (+{len(rows) - 12} more)" if len(rows) > 12 else "")
+    text = (f"DATA: the official patch of {date} is newer than these data rows' verified "
+            f"date: {shown}. Re-check each against the {date} patch notes, fix any changed "
+            f"value in server/ew/data/<file>, and update its verified field (plan 174; "
+            f"data changes stay plan-reviewed). No new plan or deep-dive.")
+    hid = "D" + hashlib.sha1(f"patch|{date}".encode()).hexdigest()[:6]
+    return [{"id": hid, "text": text, "skip": None}]
+
+
 def title_tokens(title):
     return {w for w in _norm_words(title) if len(w) > 2 and w not in STOP}
 

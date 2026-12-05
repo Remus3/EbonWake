@@ -16,6 +16,7 @@ Plan 174: `signal()` also compares the newest dated patch-notes title in plan
 and reports `newer` (suggest-only; it clears once a newer page is checked).
 """
 
+import contextlib
 import datetime as _dt
 import threading
 import time
@@ -26,6 +27,7 @@ from .httpcache import read_json
 from .store import atomic_write_json
 
 STATE_FILE = Path(__file__).resolve().parents[2] / "ops" / "runtime" / "data_verdicts.json"
+FLAG_FILE = "patch_flag.json"  # W49-2: beside STATE_FILE; read by tools/loop_roadmap
 NOTES_TTL_S = 30
 FIELDS = ("verdict", "evidence", "notice_no", "url", "date", "checked_at", "fp")
 
@@ -184,6 +186,22 @@ class VerdictService:
         return {"verdict": v["verdict"], "date": v["date"], "evidence": v["evidence"],
                 "url": v["url"]}
 
+    def _write_flag(self, flag, vs):
+        """W49-2: the loop's input (tools/loop_roadmap.patch_items). Rows = hinted rows
+        with no verdict dated on / after the newest patch, plus unchecked rows. Written
+        only on change; a failed write never breaks the signal."""
+        rows = []
+        if flag is not None:
+            hints = self.hints()
+            rows = sorted({k for k in hints["hinted"]
+                           if ((vs.get(k) or {}).get("date") or "") < flag["date"]}
+                          | set(hints["unchecked"]))
+        doc = {"patch": {"date": flag["date"]} if flag else None, "rows": rows}
+        with contextlib.suppress(Exception):
+            flag_path = self.path.with_name(FLAG_FILE)
+            if read_json(flag_path) != doc:
+                atomic_write_json(flag_path, doc)
+
     def signal(self):
         """Plan 073 `data` row input."""
         res = self.run()
@@ -196,6 +214,7 @@ class VerdictService:
         flag = newer(res["last_notice"], newest_patch(listed))
         if flag is not None:
             flag = dict(flag, verified=res["last_notice"]["date"])
+        self._write_flag(flag, vs)
         return {"error": self.error, "last_notice": res["last_notice"], "newer": flag,
                 "confirmed": sum(v["verdict"] == "confirmed" for v in vs.values()),
                 "unchecked": len(self.hints()["unchecked"]),
