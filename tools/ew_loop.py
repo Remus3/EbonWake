@@ -83,6 +83,7 @@ import ew_lane  # noqa: E402
 import handoff_lint  # noqa: E402
 import lane_samples  # noqa: E402
 import ledger_rotate  # noqa: E402
+import loop_server  # noqa: E402
 import usage_ledger  # noqa: E402
 # Plan 107: constants + small helpers + item records (loop_base), lane prompts
 # (loop_prompts), the work list (loop_roadmap), the inbox pass (loop_inbox) and
@@ -115,7 +116,7 @@ from loop_prompts import (  # noqa: E402
 )
 from loop_roadmap import (  # noqa: E402
     commit_subject, data_items, dependency_cycles, dispatchable, handoff_items, is_duplicate,
-    merge_subject,  # noqa: F401
+    merge_subject, info_stale, patch_items,  # noqa: F401
     plan_depends, plan_doc, plan_titles, resolve_item, roadmap_flip_time, roadmap_rows,
     RUN_FIELDS, VERDICTS_REL, _KEY_RX, _norm_words, base_kind, flip_roadmap,  # noqa: F401
     resolve_roadmap, title_tokens,  # noqa: F401
@@ -463,6 +464,7 @@ class Tick(InboxMixin, MergeMixin):
         self.open_ids = set()  # open ROADMAP row ids, set by work_list()
         self.last_tree = None  # plan 096: tree id of the last gate() call
         self.checklist_dropped = 0  # plan 168: set by checklist()
+        self.checklist_skipped = 0  # W49-1: read-stamped / stale info rows left out
 
     def route(self, kind, note):
         """Plan 099: spawn() model / effort keywords for one run of `kind`."""
@@ -1030,6 +1032,7 @@ class Tick(InboxMixin, MergeMixin):
         except OSError:
             hand = []
         hand += data_items(main)  # plan 085: contradicted tracked data rows
+        hand += patch_items(main)  # W49-2: rows older than the newest patch
         # orders first, then ROADMAP rows whose status says "priority", then the rest
         open_rows = sorted((r for r in rows if r["open"]),
                            key=lambda r: "priority" not in r["status"].lower())
@@ -1273,6 +1276,8 @@ class Tick(InboxMixin, MergeMixin):
         now = self.d.clock()
         out, listed = [], set()
         self.checklist_dropped = 0  # plan 168: rows past the kit ROWS_MAX, counted
+        self.checklist_skipped = 0  # W49-1: read-stamped items + info notes > 3 sessions old
+        cur = self.current_session()
 
         def est(rec):
             """Item-kind median (item-<kind>), else the lane-run median
@@ -1335,6 +1340,9 @@ class Tick(InboxMixin, MergeMixin):
                     blocked_on(rec) if rec.get("state") == "blocked" else h["reason"], None)
         for iid, rec in sorted(recs.items()):
             if iid not in listed and rec.get("state") not in DONE_STATES:
+                if rec.get("read"):  # W49-1: a session stamped it read; not a task
+                    self.checklist_skipped += 1
+                    continue
                 if rec.get("state") == "blocked":
                     add(iid, rec.get("title", ""), blocked_on(rec), None)
                     continue
@@ -1345,8 +1353,22 @@ class Tick(InboxMixin, MergeMixin):
                     0 if rec.get("state") in ATTENTION_STATES else est(rec))
         for h in skipped:
             if not h.get("reason"):
+                if h["skip"] == "info" and info_stale(h["text"], cur):
+                    self.checklist_skipped += 1  # W49-1
+                    continue
                 add(h["id"], h["text"], f"{h['skip']}-only, skipped", None)
         return out
+
+    def current_session(self):
+        """The hand-off SESSION counter of the main tree, or None (W49-1)."""
+        main = getattr(self.d, "main_tree", None)
+        if main is None:
+            return None
+        try:
+            return handoff_session((Path(main) / f"{CODE}-NEXT-SESSION.txt")
+                                   .read_text(encoding="utf-8"))
+        except OSError:
+            return None
 
     def write(self, state, task, lines, started, reason=None):
         now = self.d.clock()
@@ -1368,7 +1390,8 @@ class Tick(InboxMixin, MergeMixin):
                "state": state, "fire": fire, "tick_s": took, "log": self.log[-40:],
                "checklist": lines,
                # plan 168: the overflow past the kit ROWS_MAX is never silent
-               "checklist_dropped": self.checklist_dropped}
+               "checklist_dropped": self.checklist_dropped,
+               "checklist_skipped": self.checklist_skipped}
         atomic_write(self.root / self.d.kit.PROGRESS_REL / f"{PROGRESS_TASK}.json",
                      json.dumps(doc, indent=1))
         return doc
@@ -1383,6 +1406,9 @@ class Tick(InboxMixin, MergeMixin):
             if n:
                 self.step(f"usage rows backfilled kind build: {n}")
         self.reap_lost()
+        down = loop_server.down_note(self.d.main_tree, self.d.pid_alive)  # W49-3
+        if down:
+            self.step(down)
         if not self.dry:  # plan 138: cap the control ledgers once a local day
             res = self.d.rotate(self.root, self.d.clock())
             if res is not None:

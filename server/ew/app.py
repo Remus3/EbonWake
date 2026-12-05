@@ -49,7 +49,7 @@ from urllib.parse import parse_qs
 
 from . import (__version__, autotick, autowatch, bossdrift, bosses, context, coupons, crafting,
                dataverdicts, daynight, deadeye, fameauto,
-               derived, detect, enhance, eventcurrency, eventnotices, events, gamewatch, grind, imperial, inventory, itemnames,
+               derived, detect, enhance, eventcurrency, exitlog, eventnotices, events, gamewatch, grind, imperial, inventory, itemnames,
                knownissues, leveling, logindays, loopstatus, maint, maintdigest, market, mounts, ocr, ocrauto, olvia, onboarding,
                overrides, pets,
                ports,
@@ -1689,10 +1689,11 @@ def main(argv=None, probe=None):
                       coupon_client=coupons.CouponClient(),
                       notice_client=eventnotices.NoticeClient(),
                       drift_client=_drift_client())
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        srv.server_close()
+    with exitlog.Run(REPO_ROOT.joinpath(*exitlog.LOG_REL)) as run:  # W49-3: why it stopped
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            run.reason = "KeyboardInterrupt"
+        finally:
+            srv.server_close()
     return 0

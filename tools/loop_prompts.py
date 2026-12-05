@@ -68,6 +68,17 @@ def deep_dive_prompt(root, date, max_plans, today_titles):
             "docs/plans/NNN-<slug>.md (first line '# Plan NNN - Title') plus a "
             "docs/plans/ROADMAP.md row '| NNN | title | [ ] open |' and a one-line value "
             "rank in the Ranking text. Do not duplicate an existing plan: " + titles + ". "
+            "DATA FRESHNESS STEP (W49-4, mandatory, repo files only): compare the newest "
+            "official NA patch date (from the patch notes you read, else the newest dated "
+            "Patch Notes title in the cached notice list) with the verified date of every "
+            "file in server/ew/data/ (the newest ISO 'verified' date its rows carry; a "
+            "file with only boolean verified flags, or none, reads 'no date'). In the "
+            "report add a '## Data freshness' section: the newest patch date, then EVERY "
+            "data file with its verified date, then the list of files older than that "
+            "patch. A non-empty list is a FINDING, never a no-plan dive: also add one plan "
+            "'Re-verify data files older than patch <date>' (docs/plans file plus ROADMAP "
+            "row, naming the files; it does not count against the plan cap above, and is "
+            "skipped when a plan with that title already exists). "
             "Write no code. " + GATES.format(task="deep-dive"))
 
 
