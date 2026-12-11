@@ -173,6 +173,7 @@ batch = one push. Spec: `docs/design/0001-ebonwake-spec.md`. History:
 | 175 | DX12 renderer compatibility probe: overlay visibility test pattern and screenshot format-change flag | [x] done 2026-11-14 (loop; refute 0/3 PASS) |
 | 176 | DST transition windows: boss times and reset display shift for the three days around a clock change | [x] done 2026-11-24 (loop; refute 0/3 PASS) |
 | 177 | Suite-guard coverage gap (session 46, low priority): tools/ew_lane.py, tools/lane_samples.py and tools/eta.py write live control paths without `*_REL` constants, so the TICK_OWNED coverage test (tests/test_live_state_guard.py, tests/ew_live_state.py) cannot see a new path written there. Acceptance: every control path those three tools write is a named `*_REL` constant and the coverage test enumerates them (a new unnamed write fails it) | [x] done 2026-11-29 (loop; refute 0/3 PASS) |
+| 178 | Re-verify data files older than patch 2026-12-10 (plan doc docs/plans/178-reverify-data-older-than-patch-20261210.md) | [ ] open |
 
 Ranking rationale per deep dive / audit and the closed channel-order
 sections: `docs/plans/ROADMAP-history.md` (moved verbatim 2026-10-09, plan
@@ -206,6 +207,8 @@ Ranking 20261111 deep dive (research 0047): 174 (weekly patches make silent stal
 Ranking 20261114 deep dive (research 0048): 175 (DX12 shipped 2026-10-29; a silent overlay or screenshot break reads as no data; low urgency, operator-run probe).
 
 Ranking 20261124 deep dive (research 0052): 176 (official DST notice read; next window spring 2027; boss alerts one hour wrong for 3 days; data-only, low urgency).
+
+Ranking 20261211 deep dive (research 0057): 178 (every data file predates the 2026-12-10 patch; world bosses, weekly content, grind spots first; data-only, no feature plan).
 
 Rules: refute rounds capped at 3 per item; every plan lands via a lane worktree
 and one push; ETA log updated by every run.
