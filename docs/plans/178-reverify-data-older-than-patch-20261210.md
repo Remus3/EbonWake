@@ -38,4 +38,13 @@ None
 
 ## As-built deviations
 
-None yet.
+- Decision: no `verified` date bumped; no data file changed; no test added.
+  Cause: the official 2026-12-10 patch notes could not be fetched in this
+  lane (web fetch permission denied), and local fixtures only cover the
+  2026-10-08 notes. Stamping a date without reading the notes would assert
+  a check that did not happen.
+  Alternatives: stamp all 19 files on the research 0057 summary (rejected:
+  summary is not the notes); drop the plan (rejected: still needed).
+  Reverses if: a lane with fetch access reads notes 10931, adds a fixture
+  under tests/fixtures/notices/, and bumps only confirmed rows (priority:
+  world_bosses_na, weekly_content, grind_spots, drop_buffs).
