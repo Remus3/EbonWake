@@ -56,10 +56,11 @@ def test_tracked_table_is_ascii_valid_and_holds_semester_4():
     rows = olvia.load()
     s4 = next(r for r in rows if r["number"] == 4)
     assert s4["start_utc"].startswith("2026-11-12")
-    assert s4["end_utc"].startswith("2027-02-25")
-    assert s4["weekly_quests_end_utc"] == "2027-02-24T23:59:00+00:00"
+    # plan 179: official notes 2026-12-10 moved the end to the 12-17 maintenance
+    assert s4["end_utc"] == "2026-12-17T07:00:00+00:00"
+    assert s4["weekly_quests_end_utc"] == "2026-12-16T23:59:00+00:00"
     assert s4["graduation_reset"] is True and s4["needs_level"] == 60
-    assert s4["verified"] is False and s4["source"]
+    assert s4["verified"] == "2026-12-12" and "2026-12-10" in s4["source"]
 
 
 @pytest.mark.parametrize("bad", [
@@ -261,3 +262,62 @@ def test_post_lecture_through_the_leveling_route(tmp_path):
 
 def test_semester_table_round_trips_as_json():
     assert json.loads(json.dumps(olvia.check([S4]))) == olvia.check([S4])
+
+
+# --- plan 179: Class 4 early end + Class 5 placeholder ------------------------------
+
+C5 = {"number": 5, "start_utc": "2026-12-17T07:00:00+00:00", "end_utc": None,
+      "weekly_quests_end_utc": None, "needs_level": None, "graduation_reset": True,
+      "source": "official notes 2026-12-10", "verified": "2026-12-12", "placeholder": True}
+C4E = dict(S4, end_utc="2026-12-17T07:00:00+00:00",
+           weekly_quests_end_utc="2026-12-16T23:59:00+00:00")
+MAINT = dt.datetime(2026, 12, 17, 7, 0, tzinfo=UTC)
+
+
+def test_tracked_table_has_the_class_5_placeholder():
+    rows = olvia.load()
+    s4, s5 = (next(r for r in rows if r["number"] == n) for n in (4, 5))
+    assert s5["start_utc"] == s4["end_utc"] and s5["placeholder"] is True
+    assert s5["end_utc"] is None and s5["needs_level"] is None
+
+
+def test_placeholder_needs_null_fields_and_no_deadline_row():
+    rows = olvia.check([C4E, C5])
+    assert [r["number"] for r in rows] == [4, 5]
+    assert [r["id"] for r in olvia.deadline_rows(rows)] == ["olvia-semester-4"]
+    with pytest.raises(ValueError):
+        olvia.check([dict(C5, end_utc="2027-03-01T00:00:00+00:00")])
+    with pytest.raises(ValueError):
+        olvia.check([dict(C5, needs_level=60)])
+    with pytest.raises(ValueError):
+        olvia.check([dict(S4, end_utc=None, weekly_quests_end_utc=None)])
+    with pytest.raises(ValueError):
+        olvia.check([dict(S4, verified="12/12")])
+
+
+def test_brief_shows_class_5_tba_after_class_4_ends():
+    rows = olvia.check([C4E, C5])
+    run4 = olvia.brief(rows, dt.datetime(2026, 12, 14, tzinfo=UTC))
+    assert run4["number"] == 4 and run4["state"] == "running" and run4["tba"] is False
+    b = olvia.brief(rows, dt.datetime(2026, 12, 18, tzinfo=UTC))
+    assert b["number"] == 5 and b["state"] == "running" and b["tba"] is True
+    assert b["ends_in_s"] is None and b["needs_level"] is None
+
+
+def test_auto_graduation_resets_lectures_at_the_12_17_boundary(tmp_path):
+    svc, clock, _ = _svc(tmp_path, dt.datetime(2026, 12, 14, 10, 0, tzinfo=UTC),
+                         rows=[C4E, C5])
+    svc.set_lecture(12)
+    assert svc.lecture()["value"] == 12
+    clock.to(dt.datetime(2026, 12, 17, 6, 59, tzinfo=UTC))
+    assert svc.lecture()["value"] == 12
+    clock.to(dt.datetime(2026, 12, 17, 7, 1, tzinfo=UTC))
+    v = svc.lecture()
+    assert v["value"] is None and v["stale"]["value"] == 12
+
+
+def test_digest_at_the_12_17_maintenance_is_one_row():
+    rows = olvia.check([C4E, C5])
+    out = olvia.digest_rows(rows, dt.datetime(2026, 12, 12, tzinfo=UTC), MAINT)
+    assert len(out) == 1 and "Class 5" in out[0]["title"] and "TBA" in out[0]["title"]
+    assert len(out[0]["title"]) <= olvia.TITLE_MAX
