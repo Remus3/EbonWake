@@ -1,7 +1,11 @@
 [
-  {"number": 4, "start_utc": "2026-11-12T07:00:00+00:00", "end_utc": "2027-02-25T07:00:00+00:00",
-   "weekly_quests_end_utc": "2027-02-24T23:59:00+00:00", "needs_level": 60, "graduation_reset": true,
-   "source": "Global Lab 2026-11-06 via BDFoundry (4th Semester from the 11-12 maintenance to before the 2027-02-25 maintenance; weekly quests to 02-24 23:59; 3rd cohort auto-graduates)",
-   "verified": false,
-   "note": "times = the weekly maintenance slot start (07:00 UTC) and 23:59 read as UTC; re-check the official notice"}
+  {"number": 4, "start_utc": "2026-11-12T07:00:00+00:00", "end_utc": "2026-12-17T07:00:00+00:00",
+   "weekly_quests_end_utc": "2026-12-16T23:59:00+00:00", "needs_level": 60, "graduation_reset": true,
+   "source": "Official Patch Notes 2026-12-10 (Class 4 ends before the 12-17 maintenance, was 2027-02-25; weekly quests to 12-16 23:59; unfinished Families auto-graduate)",
+   "verified": "2026-12-12",
+   "note": "times = the weekly maintenance slot start (07:00 UTC) and 23:59 read as UTC; re-check the official notice"},
+  {"number": 5, "start_utc": "2026-12-17T07:00:00+00:00", "end_utc": null,
+   "weekly_quests_end_utc": null, "needs_level": null, "graduation_reset": true,
+   "source": "Official Patch Notes 2026-12-10 (Class 5 enrolment opens when Class 4 ends; dates not announced)",
+   "verified": "2026-12-12", "placeholder": true}
 ]

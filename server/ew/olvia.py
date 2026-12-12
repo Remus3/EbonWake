@@ -29,7 +29,7 @@ from .today import _iso, _parse_iso
 DATA_FILE = Path(__file__).resolve().parent / "data" / "olvia_semesters.json"
 FIELDS = ("number", "start_utc", "end_utc", "weekly_quests_end_utc", "needs_level",
           "graduation_reset", "source", "verified")
-OPTIONAL = ("note",)
+OPTIONAL = ("note", "placeholder")
 MAX_TEXT = 200
 MAX_SEMESTERS = 40
 LECTURE_KEY = "olvia.lecture"
@@ -50,6 +50,19 @@ def _ok_text(v, most):
         and v.isprintable()
 
 
+def _ok_verified(v):
+    """False (unverified, plan 170) or the ISO date it was checked (plan 179)."""
+    if v is False:
+        return True
+    if not isinstance(v, str) or len(v) != 10 or not v.isascii():
+        return False
+    try:
+        _dt.date.fromisoformat(v)
+    except ValueError:
+        return False
+    return True
+
+
 def _utc(v, n, name):
     when = _parse_iso(v)
     if when is None:
@@ -68,16 +81,27 @@ def validate(row):
     if not _ok_int(n, 1, 999):
         raise ValueError("semester number must be an int 1..999")
     start = _utc(row["start_utc"], n, "start_utc")
-    end = _utc(row["end_utc"], n, "end_utc")
-    quests = _utc(row["weekly_quests_end_utc"], n, "weekly_quests_end_utc")
-    if not _parse_iso(start) < _parse_iso(quests) <= _parse_iso(end):
-        raise ValueError(f"semester {n}: start < weekly_quests_end <= end")
-    if not _ok_int(row["needs_level"], *LEVEL_RANGE):
-        raise ValueError(f"semester {n}: needs_level must be an int "
-                         f"{LEVEL_RANGE[0]}..{LEVEL_RANGE[1]}")
-    for k in ("graduation_reset", "verified"):
-        if not isinstance(row[k], bool):
-            raise ValueError(f"semester {n}: {k} must be true or false")
+    ph = row.get("placeholder", False)
+    if not isinstance(ph, bool):
+        raise ValueError(f"semester {n}: placeholder must be true or false")
+    if ph:
+        # Class not announced yet: only the start is known (plan 179).
+        if row["end_utc"] is not None or row["weekly_quests_end_utc"] is not None \
+                or row["needs_level"] is not None:
+            raise ValueError(f"semester {n}: a placeholder has null end, quests end, level")
+        end = quests = None
+    else:
+        end = _utc(row["end_utc"], n, "end_utc")
+        quests = _utc(row["weekly_quests_end_utc"], n, "weekly_quests_end_utc")
+        if not _parse_iso(start) < _parse_iso(quests) <= _parse_iso(end):
+            raise ValueError(f"semester {n}: start < weekly_quests_end <= end")
+        if not _ok_int(row["needs_level"], *LEVEL_RANGE):
+            raise ValueError(f"semester {n}: needs_level must be an int "
+                             f"{LEVEL_RANGE[0]}..{LEVEL_RANGE[1]}")
+    if not isinstance(row["graduation_reset"], bool):
+        raise ValueError(f"semester {n}: graduation_reset must be true or false")
+    if not _ok_verified(row["verified"]):
+        raise ValueError(f"semester {n}: verified must be false or an ISO date YYYY-MM-DD")
     if not _ok_text(row["source"], MAX_TEXT):
         raise ValueError(f"semester {n}: source must be 1..{MAX_TEXT} printable ASCII")
     out = {"number": n, "start_utc": start, "end_utc": end, "weekly_quests_end_utc": quests,
@@ -87,6 +111,8 @@ def validate(row):
         if not _ok_text(row["note"], MAX_TEXT):
             raise ValueError(f"semester {n}: note must be 1..{MAX_TEXT} printable ASCII")
         out["note"] = row["note"].strip()
+    if ph:
+        out["placeholder"] = True
     return out
 
 
@@ -98,7 +124,8 @@ def check(rows):
     if len({r["number"] for r in out}) != len(out):
         raise ValueError("duplicate semester number")
     for a, b in zip(out, out[1:]):
-        if _parse_iso(b["start_utc"]) < _parse_iso(a["end_utc"]) or b["number"] <= a["number"]:
+        if a["end_utc"] is None or b["number"] <= a["number"] \
+                or _parse_iso(b["start_utc"]) < _parse_iso(a["end_utc"]):
             raise ValueError(f"semester {b['number']} overlaps or is out of order")
     return out
 
@@ -114,7 +141,7 @@ def load(path=DATA_FILE):
 def active(rows, now):
     """The semester running at `now` (start <= now < end), or None."""
     return next((r for r in rows if _parse_iso(r["start_utc"]) <= now
-                 < _parse_iso(r["end_utc"])), None)
+                 and (r["end_utc"] is None or now < _parse_iso(r["end_utc"]))), None)
 
 
 def upcoming(rows, now):
@@ -124,7 +151,8 @@ def upcoming(rows, now):
 def brief(rows, now):
     """View row of the running semester (else the next one), or None:
     {number, state: running|upcoming, start_utc, end_utc, weekly_quests_end_utc,
-    starts_in_s, quests_end_in_s, ends_in_s, needs_level, source, verified}."""
+    starts_in_s, quests_end_in_s, ends_in_s, needs_level, source, verified, tba}.
+    A placeholder row (class not announced) has tba true and null end fields."""
     r = active(rows, now)
     state = "running"
     if r is None:
@@ -133,25 +161,28 @@ def brief(rows, now):
         return None
 
     def secs(k):
-        return int((_parse_iso(r[k]) - now).total_seconds())
+        return None if r[k] is None else int((_parse_iso(r[k]) - now).total_seconds())
 
     return {"number": r["number"], "state": state, "start_utc": r["start_utc"],
             "end_utc": r["end_utc"], "weekly_quests_end_utc": r["weekly_quests_end_utc"],
             "starts_in_s": secs("start_utc"), "quests_end_in_s": secs("weekly_quests_end_utc"),
             "ends_in_s": secs("end_utc"), "needs_level": r["needs_level"],
-            "source": r["source"], "verified": r["verified"]}
+            "source": r["source"], "verified": r["verified"],
+            "tba": bool(r.get("placeholder"))}
 
 
 def deadline_rows(rows):
     """Plan 024 rows: one per semester, needs_level by the weekly-quest end."""
     out = []
     for r in rows:
+        if r.get("placeholder"):
+            continue
         out.append({"id": f"{DEADLINE_PREFIX}{r['number']}",
                     "label": f"Olvia Academy S{r['number']}",
                     "needs_level": r["needs_level"],
                     "enrol_by_utc": r["weekly_quests_end_utc"],
                     "quests_by_utc": r["weekly_quests_end_utc"],
-                    "source": r["source"][:MAX_TEXT], "verified": r["verified"],
+                    "source": r["source"][:MAX_TEXT], "verified": bool(r["verified"]),
                     "note": f"semester {r['number']} ends {r['end_utc'][:10]}; weekly quests end "
                             f"{r['weekly_quests_end_utc'][:16].replace('T', ' ')} UTC"})
     return out
@@ -177,8 +208,18 @@ def digest_rows(rows, now, start):
     each {kind: "olvia", title, ends}."""
     out = []
     for r in rows:
-        st, en = _parse_iso(r["start_utc"]), _parse_iso(r["end_utc"])
+        st = _parse_iso(r["start_utc"])
+        if r.get("placeholder"):
+            if st >= now and abs((st - start).total_seconds()) <= NEAR_S:
+                out.append({"kind": "olvia", "ends": _iso(st),
+                            "title": f"Olvia: Class {r['number'] - 1} ends, lectures reset; "
+                                     f"Class {r['number']} TBA"})
+            continue
+        en = _parse_iso(r["end_utc"])
         qe = r["weekly_quests_end_utc"][:16].replace("T", " ")
+        if any(o.get("placeholder") and abs((_parse_iso(o["start_utc"]) - en).total_seconds())
+               <= NEAR_S for o in rows):
+            continue  # the placeholder's row covers this boundary
         if r["graduation_reset"] and st >= now and abs((st - start).total_seconds()) <= NEAR_S:
             out.append({"kind": "olvia", "ends": _iso(st),
                         "title": f"Olvia: cohort graduates, lectures reset; S{r['number']} "

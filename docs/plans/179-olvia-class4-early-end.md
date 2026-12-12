@@ -33,3 +33,19 @@ closes in 5 days.
 
 Plan 170 test file: dates above, the Class 5 placeholder, reset at the 12-17
 boundary.
+
+## As-built deviations
+
+- `verified` accepts false or an ISO date string (was bool only). Alternatives:
+  keep bool and add a separate `verified_on` field. Why: scope item 1 asks for an
+  ISO date; one field is simpler. Plan 024 deadline rows still get a bool
+  (`bool(verified)`) because levels.py validates those as bool. Reverses if:
+  levels.py adopts date-valued `verified` for deadline rows.
+- Class 5 is an optional `placeholder: true` row with null end, quests end and
+  needs_level; it emits no plan 024 deadline row and brief() returns
+  `tba: true` with null end fields. Alternative: omit the row until announced
+  (loses the "dates TBA" reader state). Reverses if: Class 5 dates are published
+  (replace the row with real values and drop `placeholder`).
+- The 12-17 digest shows one row ("Class 4 ends, lectures reset; Class 5 TBA");
+  the Class 4 "ends" row is suppressed when a placeholder starts at that
+  boundary, to avoid two rows for one maintenance.
