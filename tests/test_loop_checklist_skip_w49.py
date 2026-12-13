@@ -26,7 +26,7 @@ def test_read_stamped_gave_up_item_not_listed(tmp_path):
     }
     t = _tick(root, items)
     out = t.checklist([], [], [])
-    assert [r["id"] for r in out] == ["172"]
+    assert [r["id"] for r in out] == ["172", "skipped"]
     assert t.checklist_skipped == 1
 
 
@@ -40,8 +40,24 @@ def test_old_info_note_skipped_recent_and_unnumbered_kept(tmp_path):
     ]
     t = _tick(root, {})
     out = t.checklist([], [], skipped)
-    assert [r["id"] for r in out] == ["Hb", "Hc", "Hd"]
-    assert t.checklist_skipped == 1
+    # W50-EW-4: every info / operator note is counted, none is a row
+    assert [r["id"] for r in out] == ["skipped"]
+    assert out[0]["task"] == "4 skipped"
+    assert t.checklist_skipped == 4
+
+
+def test_w50_summary_line_and_no_skipped_tagged_row(tmp_path):
+    """W50-EW-4: live rows plus ONE 'N skipped' line; no row is tagged skipped."""
+    root = make_root(tmp_path, roadmap="", handoff="SESSION: 47\n")
+    skipped = [{"id": "Ha", "text": "NOTE: session 46 x", "skip": "info"},
+               {"id": "Hb", "text": "OPERATOR: act", "skip": "operator"}]
+    items = {"172": {"id": "172", "title": "live", "state": "gave-up"}}
+    t = _tick(root, items)
+    out = t.checklist([], [], skipped)
+    assert [r["id"] for r in out] == ["172", "skipped"]
+    assert out[1]["task"] == "2 skipped" and out[1]["state"] is None
+    assert not any("skipped" in (r["state"] or "") for r in out)
+    assert _tick(root, {}).checklist([], [], []) == []  # nothing skipped: no line
 
 
 def test_info_stale_boundary():

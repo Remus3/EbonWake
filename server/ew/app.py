@@ -1679,6 +1679,12 @@ def _drift_client():
     return bossdrift.DriftClient(cfg) if cfg is not None else None
 
 
+def _bound(srv):
+    """True unless the server's listening socket is known closed (W50-EW-5)."""
+    sock = getattr(srv, "socket", None)
+    return sock is None or sock.fileno() != -1
+
+
 def main(argv=None, probe=None):
     # Single instance (plan 010): an EW server already on the port wins.
     if (probe or single.probe)() == "ew":
@@ -1689,7 +1695,8 @@ def main(argv=None, probe=None):
                       coupon_client=coupons.CouponClient(),
                       notice_client=eventnotices.NoticeClient(),
                       drift_client=_drift_client())
-    with exitlog.Run(REPO_ROOT.joinpath(*exitlog.LOG_REL)) as run:  # W49-3: why it stopped
+    with exitlog.Run(REPO_ROOT.joinpath(*exitlog.LOG_REL),  # W49-3: why it stopped
+                     bound=lambda: _bound(srv)) as run:  # W50-EW-5
         try:
             srv.serve_forever()
         except KeyboardInterrupt:

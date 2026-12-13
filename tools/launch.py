@@ -52,8 +52,9 @@ def electron_args(argv: list[str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     if not healthy():
+        by = "logon-task" if "--hidden" in argv else "launch.py"  # W50-EW-5: START by=
         subprocess.Popen([pythonw(), "-m", "server.ew"], cwd=str(ROOT), creationflags=FLAGS,
-                         close_fds=True)
+                         close_fds=True, env=dict(os.environ, EW_STARTED_BY=by))
         for _ in range(40):
             if healthy():
                 break

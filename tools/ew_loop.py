@@ -436,6 +436,7 @@ class Deps:
         self.record = eta.record
         self.clock = time.time
         self.rotate = ledger_rotate.rotate_daily  # plan 138
+        self.patch_refresh = loop_server.refresh_patch_flag  # W50-EW-1
         # plan 093: the machine fleet roster ({"repos": [{code, root, inbox?}]}),
         # the same FLEET_ROSTER the kit statusline reads; tests pass None.
         self.roster_path = os.environ.get("FLEET_ROSTER") or None
@@ -1356,7 +1357,13 @@ class Tick(InboxMixin, MergeMixin):
                 if h["skip"] == "info" and info_stale(h["text"], cur):
                     self.checklist_skipped += 1  # W49-1
                     continue
-                add(h["id"], h["text"], f"{h['skip']}-only, skipped", None)
+                self.checklist_skipped += 1  # W50-EW-4: counted, never a row
+        if self.checklist_skipped:  # W50-EW-4: one summary line, no skipped-tagged row
+            if len(out) >= self.d.checklist.ROWS_MAX:
+                out.pop()
+                self.checklist_dropped += 1
+            out.append(self.d.checklist.item("skipped", f"{self.checklist_skipped} skipped",
+                                             None, None))
         return out
 
     def current_session(self):
@@ -1406,9 +1413,10 @@ class Tick(InboxMixin, MergeMixin):
             if n:
                 self.step(f"usage rows backfilled kind build: {n}")
         self.reap_lost()
-        down = loop_server.down_note(self.d.main_tree, self.d.pid_alive)  # W49-3
-        if down:
-            self.step(down)
+        for note in (loop_server.down_note(self.d.main_tree, self.d.pid_alive),  # W49-3
+                     not self.dry and self.d.patch_refresh(self.d.main_tree, self.d.clock())):
+            if note:  # W50-EW-1: the daily patch_flag.json refresh rides the tick
+                self.step(note)
         if not self.dry:  # plan 138: cap the control ledgers once a local day
             res = self.d.rotate(self.root, self.d.clock())
             if res is not None:

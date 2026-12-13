@@ -78,8 +78,13 @@ def deep_dive_prompt(root, date, max_plans, today_titles):
             "patch. A non-empty list is a FINDING, never a no-plan dive: also add one plan "
             "'Re-verify data files older than patch <date>' (docs/plans file plus ROADMAP "
             "row, naming the files; it does not count against the plan cap above, and is "
-            "skipped when a plan with that title already exists). "
-            "Write no code. " + GATES.format(task="deep-dive"))
+            "skipped when a plan with that title already exists). W50-EW-2: save the "
+            "patch-notes text you read as a fixture, tests/fixtures/notices/"
+            "patch-<patch date as YYYYMMDD>.txt (plain text, ASCII, no account data; skip "
+            "the save only when that file already exists), and cite that exact path in the "
+            "re-verify plan's Scope and Tests sections - a plan that names a fixture path "
+            "which does not exist is a defect. "
+            "Write no code beyond that fixture. " + GATES.format(task="deep-dive"))
 
 
 def verify_prompt(item, rnd, tree=None):
