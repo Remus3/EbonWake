@@ -11,7 +11,10 @@ from loop_base import (
     RED_TTL_S, RESOLVABLE, ROADMAP_REL, ascii_text, atomic_write, epoch_of, iso,
     read_json,
 )
-from loop_roadmap import base_kind, flip_roadmap, merge_subject, resolve_roadmap
+from loop_roadmap import (
+    add_followup_row, base_kind, flip_roadmap, merge_subject, plan_doc, resolve_roadmap,
+    scope_not_met,
+)
 
 
 # ---------------------------------------------------------------- gate verdicts
@@ -111,9 +114,14 @@ class MergeMixin:
             rm = main / ROADMAP_REL
             try:
                 text = rm.read_text(encoding="utf-8")
+                doc = plan_doc(main, rec["id"])
+                unmet = scope_not_met(doc)  # W50-EW-3: nothing changed is not done
                 flipped = flip_roadmap(text, rec["id"],
-                                       f"done {date} (loop; refute {rounds}/{MAX_ROUNDS} "
+                                       f"done{', scope not met' if unmet else ''} {date} "
+                                       f"(loop; refute {rounds}/{MAX_ROUNDS} "
                                        f"{rec.get('verdict', 'PASS')})")
+                if unmet:
+                    flipped = add_followup_row(flipped, rec["id"], rec.get("title") or "")
                 if flipped != text:
                     atomic_write(rm, flipped)
                     if g(["add", ROADMAP_REL.as_posix()], main).returncode != 0:

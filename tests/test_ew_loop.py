@@ -626,8 +626,8 @@ def test_checklist_lines(tmp_path):
     assert all(set(r) == {"id", "task", "state", "eta_s"} for r in cl)
     assert cl[0] == {"id": "012", "task": "Grind spot recommender", "state": "dispatched",
                      "eta_s": 2700}
-    assert any(r["state"] == "operator-only, skipped" for r in cl)
-    assert any(r["state"] == "other-tree-only, skipped" for r in cl)
+    assert not any("skipped" in (r["state"] or "") for r in cl)  # W50-EW-4
+    assert sum(r["id"] == "skipped" for r in cl) == 1
     assert len(cl) <= 20 and doc["fire"] == 1
     assert ew_loop.tick(deps=d, no_push=True)["fire"] == 2
     block = ew_loop.render_checklist(progress(root))

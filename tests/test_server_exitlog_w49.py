@@ -16,7 +16,8 @@ import loop_server  # noqa: E402
 
 def _run(tmp_path, **kw):
     return exitlog.Run(tmp_path / "ops" / "runtime" / "server-exit.log", pid=4242,
-                       now=lambda: "2026-12-04T21:00:00", install_signals=False, **kw)
+                       now=lambda: "2026-12-04T21:00:00", install_signals=False,
+                       **{"by": "test", **kw})
 
 
 def _lines(tmp_path):
@@ -27,8 +28,24 @@ def test_clean_run_leaves_start_and_exit(tmp_path):
     with _run(tmp_path):
         pass
     assert _lines(tmp_path) == [
-        "2026-12-04T21:00:00 START pid=4242",
+        "2026-12-04T21:00:00 START pid=4242 by=test",
         "2026-12-04T21:00:00 EXIT pid=4242 start=2026-12-04T21:00:00 reason=clean"]
+
+
+def test_w50_start_line_carries_by_and_unbound_process_writes_nothing(tmp_path):
+    """W50-EW-5: by= on START (env EW_STARTED_BY, else ppid); no bind = no lines."""
+    with _run(tmp_path, bound=lambda: False):
+        pass
+    assert not (tmp_path / "ops" / "runtime" / "server-exit.log").exists()
+    with _run(tmp_path, by="logon task", bound=lambda: True):
+        pass
+    assert _lines(tmp_path)[0].endswith("START pid=4242 by=logon_task")
+    r = exitlog.Run(tmp_path / "y.log", install_signals=False)
+    assert r.by.startswith(("ppid", "")) and " " not in r.by
+    # the loop still reads a START line that carries by=
+    (tmp_path / "ops" / "runtime" / "server-exit.log").write_text(
+        "2026-12-04T21:00:00 START pid=4242 by=launch.py\n")
+    assert "pid 4242" in loop_server.down_note(tmp_path, lambda pid: False)
 
 
 def test_exception_path_records_reason_and_propagates(tmp_path):

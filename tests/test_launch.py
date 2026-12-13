@@ -55,6 +55,7 @@ def test_unhealthy_server_is_spawned_hidden_then_polled(monkeypatch):
     assert launch.main([]) == 0
     (srv_args, srv_kw), (app_args, app_kw) = pop.calls
     assert srv_args == ["pythonw.exe", "-m", "server.ew"]
+    assert srv_kw.pop("env")["EW_STARTED_BY"] == "launch.py"  # W50-EW-5
     assert srv_kw == {"cwd": str(launch.ROOT), "creationflags": launch.FLAGS, "close_fds": True}
     assert sleeps == [0.25, 0.25]  # two failed polls, the third sees it healthy
     assert app_args == ["electron.exe", "."]

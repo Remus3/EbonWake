@@ -101,6 +101,7 @@ def deps(root, **over):
         estimate=lambda kind, default=None: 2700.0,
         record=lambda kind, s, ok=True: seen["record"].append(kind),
         clock=lambda: 1_790_000_000.0,
+        patch_refresh=lambda main, now: None,  # W50-EW-1: never the live server
         roster_path=None,  # plan 093: never the machine roster from FLEET_ROSTER
         should_yield=lambda: False,  # kit v25: never the live governor
         lane_cap=lambda: 3,

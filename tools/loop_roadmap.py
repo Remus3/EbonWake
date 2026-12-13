@@ -39,6 +39,38 @@ def flip_roadmap(text, plan_id, note):
     return "\n".join(out)
 
 
+_NOTHING_RX = re.compile(
+    r"\bnothing (?:was |has )?(?:changed|done|bumped)\b|\bscope not met\b"
+    r"|\bno\b[^.;\n]{0,40}\b(?:changed|bumped|edited|modified|updated)\b", re.I)
+
+
+def scope_not_met(plan_text):
+    """W50-EW-3: True when the plan doc's As-built deviations section opens (its
+    first bullet / paragraph) by saying nothing changed. A plan that merged with
+    no change is `done, scope not met`, never plain `done`."""
+    m = re.search(r"^#+\s*As-built deviations\s*$", plan_text or "", re.I | re.M)
+    if m is None:
+        return False
+    body = (plan_text[m.end():]).lstrip("\n")
+    return bool(_NOTHING_RX.search(re.split(r"\n\s*\n|\n(?=- )", body, maxsplit=1)[0]))
+
+
+def add_followup_row(text, plan_id, title):
+    """W50-EW-3: the ROADMAP text with one open follow-up row appended after the
+    last numbered row (next id); a no-op when a follow-up of plan_id exists."""
+    tag = f"Follow-up to plan {plan_id} "
+    if tag in text:
+        return text
+    lines = text.split("\n")
+    last = max((i for i, ln in enumerate(lines) if ROW_RX.match(ln)), default=None)
+    if last is None:
+        return text
+    nxt = max(int(ROW_RX.match(ln).group(1)) for ln in lines if ROW_RX.match(ln)) + 1
+    lines.insert(last + 1, f"| {nxt:03d} | {tag}(scope not met, see its As-built deviations): "
+                           f"{ascii_text(title, 120)} | [ ] open |")
+    return "\n".join(lines)
+
+
 def plan_depends(text):
     """The three-digit plan ids named by the first `Depends on:` line, in order
     ("none" or no such line -> [])."""
