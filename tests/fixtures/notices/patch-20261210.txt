@@ -1,0 +1,52 @@
+NA Patch Notes, December 10, 2026 - "Atanis's Shining Bowl and More"
+Source: official NA/EU notice board, groupContentNo 10931, read 2026-12-14.
+NOTE: a paraphrased capture (the fetch tool returns summaries, not verbatim
+text); numbers and dates are as read. Re-read the live page before bumping a
+verified date on a row this file does not state.
+
+EVENTS
+- Red Battlefield Week: Dec 10 after maintenance to Dec 24 before maintenance.
+- Calpheon Ball Watch Party: Dec 12 05:30 UTC to Dec 16 12:00 UTC.
+- Calpheon Ball 2026 gathering: Dec 12 05:30 UTC.
+- Daily Special Pass special looks: Dec 10 to Jan 14, 2027.
+
+SCHOLAR
+- Ascension skill damage raised (Flow: Golden Trajectory, Infinite Power, Drop
+  Kick, One Giant Leap); PvP-only percentages lowered.
+- Flow: Golden Wave and Flow: Golden Skyfall buffed; PvP-only values lowered.
+- Example: Golden Trajectory 9970% x2 -> 11376% x2.
+
+CLASS FIXES
+- Shai: All AP buff now applies after We're Gonna Win!.
+- Sage: Core: Upsurge applies its Down Attack buff after Chain Lightning.
+- Scholar: lingering Infinite Power effects after CC fixed.
+
+CONTENTS
+- Atanis's Shining Bowl: treasure that keeps pets fed. Crystal of Flavor
+  (Cooking) and Trace of Blessing (Alchemy) drop by recipe level; each sells
+  for 1,000,000 Silver, cannot be listed on the Central Market. Jar of Plenty
+  has a new recipe. Obi Bellen (Old Wisdom Tree): once-per-Family quest, 1,000
+  of each material plus the Jar. Masterpiece quest (Patrigio), Treasure Codex
+  entry added. Pet UI shows an infinity buff instead of a feed button.
+- Worker Skill Rework: similar skills merged into Trade Know-How, Packing,
+  Advanced Packing, Production, Advanced Production; Masterly split into tiers
+  A/B/C; new Lucky Pouch (A/B/C); Thrifty and Unexpected Luck apply only to
+  processing workshops; Lv 30+ workers change skills for 25,000,000 Silver.
+- Olvia Academy Class 4 ends Dec 17 before maintenance (was Feb 25, 2027).
+  Quest acceptance closes Dec 16 23:59. Non-graduates graduate automatically,
+  course quests reset. Class 5 enrollment opens afterward, details to come.
+- Arena of Solare regular season ended; rank rewards sent.
+
+ITEM
+- Certain Central Market orders and listings reset during maintenance.
+
+MONSTER
+- Sensitive Coral Stoneback Crab: new Sniper Rifle hunting target, Outer
+  Edania; drops Rusalka's Coral. Weak-point hits deal extra damage.
+
+OTHER
+- Gyeonghoeru Pavilion (Seoul) stage backdrop 10 PM to 7 AM in-game; fishing
+  off there while it runs.
+- Many quest, crash (incl. a DirectX 12 cutscene crash), UI, DLSS, character
+  switching and gamepad fixes. Pearl Inventory tab removed from the Inventory
+  and Storage UI.

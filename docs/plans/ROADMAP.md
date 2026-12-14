@@ -175,6 +175,7 @@ batch = one push. Spec: `docs/design/0001-ebonwake-spec.md`. History:
 | 177 | Suite-guard coverage gap (session 46, low priority): tools/ew_lane.py, tools/lane_samples.py and tools/eta.py write live control paths without `*_REL` constants, so the TICK_OWNED coverage test (tests/test_live_state_guard.py, tests/ew_live_state.py) cannot see a new path written there. Acceptance: every control path those three tools write is a named `*_REL` constant and the coverage test enumerates them (a new unnamed write fails it) | [x] done 2026-11-29 (loop; refute 0/3 PASS) |
 | 178 | Re-verify data files older than patch 2026-12-10 (plan doc docs/plans/178-reverify-data-older-than-patch-20261210.md) | [x] done, scope not met 2026-12-11 (loop; refute 0/3 PASS) |
 | 179 | Olvia Class 4 early end (2026-12-17) and Class 5 placeholder (plan doc docs/plans/179-olvia-class4-early-end.md) | [x] done 2026-12-12 (loop; refute 1/3 PASS) |
+| 181 | Pets roster: Atanis's Shining Bowl state (plan doc docs/plans/181-pets-shining-bowl-state.md) | [ ] open |
 | 180 | Follow-up to plan 178 (scope not met, see its As-built deviations): re-check the data files against the official 2026-12-10 patch notes once they are readable (fixture first: save the notes text under tests/fixtures/notices/ and cite the path), bump `verified` only on confirmed rows; priority world_bosses_na, weekly_content, grind_spots, drop_buffs (W50-EW-3) | [ ] open |
 | W50-EW-1 | Loop tick refreshes ops/runtime/patch_flag.json once a local day (GET /api/signals), no dashboard visit (tools/loop_server.py refresh_patch_flag; Order Ne6d63f) | [x] done (lane, Ne6d63f) |
 | W50-EW-2 | Idle dive saves the patch-notes text as a fixture cited by the re-verify plan (tools/loop_prompts.py deep_dive_prompt; Order Ne6d63f) | [x] done (lane, Ne6d63f) |
@@ -215,6 +216,8 @@ Ranking 20261111 deep dive (research 0047): 174 (weekly patches make silent stal
 Ranking 20261114 deep dive (research 0048): 175 (DX12 shipped 2026-10-29; a silent overlay or screenshot break reads as no data; low urgency, operator-run probe).
 
 Ranking 20261124 deep dive (research 0052): 176 (official DST notice read; next window spring 2027; boss alerts one hour wrong for 3 days; data-only, low urgency).
+
+Ranking 20261214 deep dive (research 0060): 181 (bowl removes the pet feed prompt; small, low urgency; below row 180, whose fixture tests/fixtures/notices/patch-20261210.txt now exists).
 
 Ranking 20261211 deep dive (research 0057): 178 (every data file predates the 2026-12-10 patch; world bosses, weekly content, grind spots first; data-only, no feature plan).
 
