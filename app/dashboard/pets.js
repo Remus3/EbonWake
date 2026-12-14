@@ -152,6 +152,17 @@
     });
   }
 
+  // Plan 181: operator-typed "owns Atanis's Shining Bowl" flag; one label when on.
+  function drawBowl() {
+    const on = !!(S.data && S.data.shining_bowl === true);
+    const rule = S.data && S.data.bowl_rule;
+    S.ui.bowlBox.checked = on;
+    S.ui.bowlBox.disabled = !S.data;
+    S.ui.bowlLabel.textContent = on ? 'Shining Bowl on: pets stay fed, no feed prompts' : '';
+    S.ui.bowlLabel.title = rule && typeof rule.text === 'string'
+      ? rule.text + ' (source ' + String(rule.source || '?') + ', verified ' + String(rule.verified || '?') + ')' : '';
+  }
+
   function drawSpecies() {
     const sel = S.ui.form.species;
     const keep = sel.value;
@@ -183,7 +194,8 @@
     r.appendChild(lab);
     const meta = el('span', 'ew-tmeta');
     meta.appendChild(el('span', 'ew-muted', p.skills));
-    meta.appendChild(button('fed', p.fed + ' (click after feeding in game)', function () { send({ feed: p.id }, 'fed'); }));
+    // Plan 181: no feed button while Atanis's Shining Bowl keeps pets fed.
+    if (p.feedDue) meta.appendChild(button('fed', p.fed + ' (click after feeding in game)', function () { send({ feed: p.id }, 'fed'); }));
     meta.appendChild(button('edit', 'edit tier, talents, alpha', function () { startEdit(p); }));
     meta.appendChild(button('x', 'remove pet (click twice)', function (b) { removePet(p, b); }));
     r.appendChild(meta);
@@ -202,6 +214,7 @@
     ui.pill.textContent = d && d.coverage ? d.coverage.out + '/' + d.coverage.max_out + ' out' : '-';
     lines(ui.coverage, cov.map(function (l) { return el('div', 'ew-pill ' + l.cls, l.text); }), d ? '' : 'loading...');
     drawGoals();
+    drawBowl();
     if (!S.editing) drawSpecies();
     const rows = C.petRows(d);
     lines(ui.roster, rows.map(petRow), d ? 'No pets yet - add one below.' : '');
@@ -241,6 +254,19 @@
     const coverage = el('div', 'ew-brackets');
     const goals = el('div', 'ew-bticks');
     goals.title = 'roles to cover besides loot';
+    const bowl = el('div', 'ew-bticks');
+    const bowlLab = el('label', null);
+    bowlLab.title = "you own Atanis's Shining Bowl (it keeps pets fed)";
+    const bowlBox = el('input');
+    bowlBox.type = 'checkbox';
+    bowlBox.addEventListener('change', function () {
+      send({ bowl: bowlBox.checked }, bowlBox.checked ? 'bowl on' : 'bowl off');
+    });
+    bowlLab.appendChild(bowlBox);
+    bowlLab.appendChild(el('span', null, 'Bowl'));
+    bowl.appendChild(bowlLab);
+    const bowlLabel = el('span', 'ew-muted', '');
+    bowl.appendChild(bowlLabel);
     const roster = el('div', 'ew-list');
     const form = el('form', 'ew-form');
     const f = {};
@@ -285,11 +311,11 @@
     const m = el('div', 'ew-muted ew-msg', '');
     const exchange = el('div', 'ew-list');
     const rules = el('div', null);
-    [status, coverage, goals, roster, form, m, el('div', 'ew-muted', 'exchange planner'), exchange, rules]
+    [status, coverage, goals, bowl, roster, form, m, el('div', 'ew-muted', 'exchange planner'), exchange, rules]
       .forEach(function (n) { body.appendChild(n); });
     c.appendChild(body);
     return { card: c, body: body, pill: pill, status: status, coverage: coverage, goals: goals, roster: roster,
-      form: f, msg: m, exchange: exchange, rules: rules };
+      form: f, msg: m, exchange: exchange, rules: rules, bowlBox: bowlBox, bowlLabel: bowlLabel };
   }
 
   // Appends the card to `panel` (the Progress tab mounts it).

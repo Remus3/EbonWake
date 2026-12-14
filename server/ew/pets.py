@@ -121,6 +121,11 @@ def validate_data(doc):
             and 0 < ex["full_chance_pct"] <= 100
             and isinstance(ex.get("cross_species"), list)):
         raise ValueError("pets data: exchange rule malformed")
+    if "bowl" in doc:  # plan 181: optional sourced note row, no numbers
+        b = _sourced(doc, "bowl")
+        if not (_ascii(b.get("name"), MAX_NAME) and _ascii(b.get("notice"), 120)
+                and _ascii(b.get("text"), 600)):
+            raise ValueError("pets data: bowl needs name, notice and text")
     return doc
 
 
@@ -145,8 +150,10 @@ _EMPTY = {"max_out": 5, "species": [], "goals": [], "skills": {"names": {}},
 
 class PetService:
     """Store domain `pets`: {"roster": [{id, name, species, tier 1-5, talents,
-    alpha, out, fed_at}], "goals": [goal ids], "updated"}. Invariants on every
-    write: at most `max_out` out, at most one alpha, alpha only on T5."""
+    alpha, out, fed_at}], "goals": [goal ids], "shining_bowl": bool, "updated"}.
+    Invariants on every write: at most `max_out` out, at most one alpha, alpha
+    only on T5. `shining_bowl` (plan 181, operator-typed, default false): the
+    family owns Atanis's Shining Bowl, so no feed prompt is produced."""
 
     def __init__(self, store, clock=time.time, data_path=None):
         self.store = store
@@ -196,8 +203,15 @@ class PetService:
                  if isinstance(g, str) and g in self.goal_rows]
         return rows, goals
 
-    def _save(self, rows, goals):
-        self.store.put("pets", {"roster": rows, "goals": goals, "updated": _iso(self.clock())})
+    def _bowl(self):
+        return self.store.get("pets").get("shining_bowl") is True
+
+    def _save(self, rows, goals, bowl=None):
+        """`bowl` None keeps the stored flag (every roster write)."""
+        if bowl is None:
+            bowl = self._bowl()
+        self.store.put("pets", {"roster": rows, "goals": goals, "shining_bowl": bowl,
+                                "updated": _iso(self.clock())})
 
     def _writable(self):
         if self.error:
@@ -258,12 +272,13 @@ class PetService:
 
     # -- views -----------------------------------------------------------------------
 
-    def _row_view(self, r, now):
+    def _row_view(self, r, now, bowl=False):
         sp = self.species[r["species"]]
         fed = _parse_iso(r["fed_at"])
         return dict(r, species_name=sp["name"], skills=list(sp["skills"]),
                     skill_names=[self.skill_names[k] for k in sp["skills"]],
-                    fed_ago_s=max(0, int(now - fed.timestamp())) if fed else None)
+                    fed_ago_s=max(0, int(now - fed.timestamp())) if fed else None,
+                    feed_due=not bowl)
 
     def _coverage(self, rows, goals):
         out = [r for r in rows if r["out"]]
@@ -313,11 +328,16 @@ class PetService:
         """GET /api/pets body."""
         with self._lock:
             rows, goals = self._load()
+            bowl = self._bowl()
         now = self.clock()
         d = self.data
         species = [s for s in d["species"] if s["id"] != NO_TYPE]
-        return {"roster": [self._row_view(r, now) for r in rows], "max_out": d["max_out"],
+        return {"roster": [self._row_view(r, now, bowl) for r in rows], "max_out": d["max_out"],
                 "goals": goals,
+                # Plan 181: the bowl keeps pets fed; no feed prompt while it is on.
+                "shining_bowl": bowl,
+                "feed_prompts": [] if bowl else [r["name"] for r in rows if r["out"]],
+                "bowl_rule": dict(d["bowl"]) if "bowl" in d else None,
                 "goal_options": [dict(g) for g in d["goals"]],
                 "species": [dict(s, skill_names=[self.skill_names[k] for k in s["skills"]])
                             for s in d["species"]],
@@ -409,4 +429,14 @@ class PetService:
         with self._lock:
             rows, _ = self._load()
             self._save(rows, list(arg))
+        return self.view()
+
+    def set_bowl(self, arg):
+        """Plan 181: operator owns Atanis's Shining Bowl (bool); roster kept."""
+        self._writable()
+        if not isinstance(arg, bool):
+            raise ValueError("bowl must be a bool")
+        with self._lock:
+            rows, goals = self._load()
+            self._save(rows, goals, arg)
         return self.view()

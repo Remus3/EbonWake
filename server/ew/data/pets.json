@@ -61,5 +61,12 @@
   "full_chance_pct": 100,
   "cross_species": ["Wizard Gosphy"],
   "text": "Exchange takes pets of the same type only (Wizard Gosphy excepted) and destroys every parent. Up to 5 pets can go in; 5 give a 100 percent Tier 4 result."
+ },
+ "bowl": {
+  "source": "https://www.naeu.playblackdesert.com/en-US/News/Detail?groupContentNo=10931",
+  "verified": "2026-12-14",
+  "name": "Atanis's Shining Bowl",
+  "notice": "NA Patch Notes, December 10, 2026",
+  "text": "Atanis's Shining Bowl is a treasure that keeps pets fed: the pet window shows an infinity buff instead of a feed button. Its materials cannot be listed on the Central Market."
  }
 }
