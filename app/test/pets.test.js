@@ -74,7 +74,7 @@ test('petRows: label, skills, feed age; junk dropped', () => {
   assert.strictEqual(rows.length, 2);
   assert.deepStrictEqual(rows[0], { id: 'kitty', name: 'Kitty', label: 'Cat T4', skills: 'gathering detection',
     talents: 'Combat EXP', out: true, alpha: false, tier: 4, species: 'cat', talentList: ['Combat EXP'],
-    fed: 'fed 1h 30m ago' });
+    feedDue: true, fed: 'fed 1h 30m ago' });
   assert.strictEqual(rows[1].label, 'Dragon T5 Alpha');
   assert.strictEqual(rows[1].skills, 'no special skill');
   assert.strictEqual(rows[1].fed, 'not fed yet');

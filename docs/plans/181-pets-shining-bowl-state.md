@@ -29,6 +29,30 @@ no longer applies.
 
 ruff, targeted pytest, `npm test --prefix app`.
 
+## As-built
+
+- Store doc `pets` gains `shining_bowl` (bool; anything else reads false);
+  every roster write keeps it. `POST /api/pets {"bowl": bool}` sets it.
+- `GET /api/pets` adds `shining_bowl`, `feed_prompts` (names of the out pets;
+  empty while the bowl is on), `bowl_rule` (the sourced row) and per-row
+  `feed_due`.
+- pets.json `bowl`: https notice URL (groupContentNo 10931), verified
+  2026-12-14 (the fixture's read date), name, notice title, text without
+  numbers. Validated when present.
+- Card: "Bowl" checkbox under the goal ticks; one label when on; the per-pet
+  "fed" button is hidden while the bowl is on.
+
 ## As-built deviations
 
-None yet.
+1. No Today row change. Decision: none made. Alternatives: add a pets
+   feed-due Today row so the flag has one to suppress. Why: grep found no
+   pets-produced Today row or notify prompt in server/ or app/ (the only
+   feed prompt is the card's per-pet "fed" button and label); inventing a new
+   Today source is out of this plan's scope. The server's `feed_prompts` list
+   is the single hook a future Today row must read. Reverses if: a plan adds
+   a pets Today row (it must consume `feed_prompts`).
+2. `bowl` in pets.json is optional to the validator (required by the test on
+   the tracked file). Why: a hand-edited or older data file must not break
+   the card. Reverses if: a later plan makes the bowl load-bearing.
+3. No new EWCore export (bowl label built in pets.js from the view) so the
+   pinned export list stays unchanged. Reverses if: another surface needs it.

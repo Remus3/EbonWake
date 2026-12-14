@@ -1434,9 +1434,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_pets(self, body):
         ops = {"add": "add", "edit": "edit", "remove": "remove", "feed": "feed",
-               "goals": "set_goals"}
+               "goals": "set_goals", "bowl": "set_bowl"}
         if len(body) != 1 or not (set(ops) & set(body)):
-            raise ValueError("body must be one of {add|edit|remove|feed|goals: ...}")
+            raise ValueError("body must be one of {add|edit|remove|feed|goals|bowl: ...}")
         (op, arg), = body.items()
         return getattr(self.server.pets, ops[op])(arg)
 

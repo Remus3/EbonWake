@@ -37,7 +37,7 @@
     return ['alpha', 'out'].every(function (k) { return !(k in v) || typeof v[k] === 'boolean'; });
   }
 
-  // POST /api/pets body: exactly one of {add|edit|remove|feed|goals}.
+  // POST /api/pets body: exactly one of {add|edit|remove|feed|goals|bowl}.
   function validPetsBody(body) {
     if (!plainObject(body)) return false;
     const keys = Object.keys(body);
@@ -52,6 +52,7 @@
       return Object.keys(rest).length > 0 && validPetFields(rest, []);
     }
     if (k === 'remove' || k === 'feed') return typeof v === 'string' && SLUG.test(v);
+    if (k === 'bowl') return typeof v === 'boolean'; // plan 181: Atanis's Shining Bowl
     if (k === 'goals') {
       return Array.isArray(v) && v.length <= 20 && v.every(function (g) { return typeof g === 'string' && PET_KEY.test(g); }) &&
         v.filter(function (g, i) { return v.indexOf(g) === i; }).length === v.length;
@@ -83,9 +84,11 @@
     return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : [];
   }
 
-  // Roster rows -> display rows; junk dropped.
+  // Roster rows -> display rows; junk dropped. Plan 181: with the Shining Bowl
+  // on (view.shining_bowl) no row is feed-due and the label says so.
   function petRows(view) {
     const r = plainObject(view) && Array.isArray(view.roster) ? view.roster : [];
+    const bowl = plainObject(view) && view.shining_bowl === true;
     return r.filter(function (p) {
       return plainObject(p) && typeof p.id === 'string' && SLUG.test(p.id) && typeof p.name === 'string' &&
         intIn(p.tier, PET_TIER[0], PET_TIER[1]);
@@ -98,7 +101,9 @@
         skills: skills.length ? skills.join(', ') : 'no special skill',
         talents: talents.join(', '), talentList: talents, tier: p.tier,
         out: p.out === true, alpha: p.alpha === true,
-        fed: isNum(p.fed_ago_s) ? 'fed ' + fmtDuration(p.fed_ago_s * 1000) + ' ago' : 'not fed yet' };
+        feedDue: !bowl,
+        fed: bowl ? 'kept fed by the Shining Bowl' :
+          isNum(p.fed_ago_s) ? 'fed ' + fmtDuration(p.fed_ago_s * 1000) + ' ago' : 'not fed yet' };
     });
   }
 
